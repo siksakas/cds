@@ -427,6 +427,7 @@ function build(owned, justBought) {
     // Cases take up about the left third, leaving the rest of the shelf open like tinycd's
     const length = Math.max(SHELF_MIN_L, perRow * (CASE_T + CASE_GAP) * 2.2 + 8);
     const caseZ = -SHELF_D / 2 + LIP_T + 0.4 + CASE_D / 2; // pushed back against the lip
+    const firstCaseX = -length / 2 + 4;
     const now = performance.now();
     let arriving = 0;
 
@@ -442,7 +443,7 @@ function build(owned, justBought) {
         const slot = i % PER_SHELF;
         const group = makeCase(record);
         const restY = -row * ROW_GAP;
-        group.position.set(-length / 2 + 4 + CASE_T / 2 + slot * (CASE_T + CASE_GAP), restY, caseZ);
+        group.position.set(firstCaseX + CASE_T / 2 + slot * (CASE_T + CASE_GAP), restY, caseZ);
         world.add(group);
 
         const entry = { group, record, index: i, restY, restZ: caseZ, lift: 0, liftTarget: 0, pull: 0, pullTarget: 0, dropStart: 0 };
@@ -459,7 +460,12 @@ function build(owned, justBought) {
         });
     });
 
-    frameScene();
+    // Only move the camera when the shelf itself changes size (a new row, a longer plank).
+    // Adding or taking off a case leaves your view where it is.
+    if (!framing || framing.rows !== rows || framing.length !== length) {
+        framing = { rows, length, caseZ, firstCaseX };
+        frameScene();
+    }
     requestRender();
 }
 
@@ -478,9 +484,28 @@ controls.addEventListener("change", requestRender);
 // the front-right, just above shelf height; after that it keeps whatever angle you turned to.
 const VIEW = new THREE.Vector3(0.62, 0.26, 1).normalize();
 let framed = false;
+let framing = null; // the shelf shape the camera was last fitted to: { rows, length, caseZ, firstCaseX }
 function frameScene() {
-    const box = new THREE.Box3().setFromObject(world);
-    box.max.y += LIFT; // leave room for a lifted case
+    if (!framing) return;
+    const { rows, length, caseZ, firstCaseX } = framing;
+
+    // What to fit: each shelf, plus room for one case (lifted) at the left end where the
+    // cases start. The fit never depends on how many cases there are, so taking one off
+    // (or all of them) doesn't zoom. Fitting the shelves and that case on their own, not one
+    // box around everything, keeps the empty air above the open end of the shelf from
+    // pushing the shelf down the screen.
+    const parts = [];
+    for (let r = 0; r < rows; r++) {
+        const y = -r * ROW_GAP;
+        parts.push(new THREE.Box3(
+            new THREE.Vector3(-length / 2, y - SHELF_T, -SHELF_D / 2),
+            new THREE.Vector3(length / 2, y + LIP_H, SHELF_D / 2)));
+        parts.push(new THREE.Box3(
+            new THREE.Vector3(firstCaseX, y, caseZ - CASE_D / 2),
+            new THREE.Vector3(firstCaseX + CASE_T, y + CASE_H + LIFT, caseZ + CASE_D / 2)));
+    }
+    const box = new THREE.Box3();
+    for (const part of parts) box.union(part);
     const sphere = box.getBoundingSphere(new THREE.Sphere());
     const vfov = THREE.MathUtils.degToRad(camera.fov);
     const hfov = 2 * Math.atan(Math.tan(vfov / 2) * openAspect);
@@ -488,14 +513,10 @@ function frameScene() {
     const direction = framed ? camera.position.clone().sub(controls.target).normalize() : VIEW;
     const target = sphere.center.clone();
 
-    // Then fit what the camera actually sees: the shelf's outline on screen, centred in the
+    // Then fit what the camera actually sees: the outline on screen, centred in the
     // open space beside the text with a margin all round. A few passes settle it.
-    // The outline comes from each shelf and case on its own, not one box around everything,
-    // so the empty air above the open end of the shelf doesn't push the shelf down the screen.
     const corners = [];
-    for (const child of world.children) {
-        const part = new THREE.Box3().setFromObject(child);
-        if (!child.userData.isShelf) part.max.y += LIFT; // leave room for a lifted case
+    for (const part of parts) {
         for (const x of [part.min.x, part.max.x]) for (const y of [part.min.y, part.max.y]) for (const z of [part.min.z, part.max.z]) {
             corners.push(new THREE.Vector3(x, y, z));
         }
@@ -609,7 +630,12 @@ function resize() {
     camera.aspect = (clientWidth + inset) / clientHeight;
     camera.setViewOffset(clientWidth + inset, clientHeight, 0, 0, clientWidth, clientHeight);
     camera.updateProjectionMatrix();
-    frameScene();
+    // Only move the camera when the shelf itself changes size (a new row, a longer plank).
+    // Adding or taking off a case leaves your view where it is.
+    if (!framing || framing.rows !== rows || framing.length !== length) {
+        framing = { rows, length, caseZ, firstCaseX };
+        frameScene();
+    }
     requestRender();
 }
 new ResizeObserver(resize).observe(canvas);
