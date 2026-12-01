@@ -1,4 +1,4 @@
-// The collection, used by the dig page
+// hardcoded cd arr
 const cds = [
     {
         title: "4:00A.M.",
@@ -32,16 +32,3 @@ const cds = [
     },
 ];
 
-// Returns a shuffled copy of the collection repeated `copies` times,
-// so a bin or shelf looks full without an obvious repeating pattern
-function filledCollection(copies) {
-    const all = [];
-    for (let i = 0; i < copies; i++) {
-        all.push(...cds);
-    }
-    for (let i = all.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [all[i], all[j]] = [all[j], all[i]];
-    }
-    return all;
-}

@@ -476,7 +476,7 @@ controls.enableDamping = true;
 controls.dampingFactor = 0.08;
 controls.rotateSpeed = 0.6;
 controls.zoomToCursor = true;
-controls.zoomSpeed = 1.8;
+controls.zoomSpeed = 6; // three.js shrinks each scroll step on Retina screens, so trackpads felt sluggish
 controls.screenSpacePanning = true;
 controls.addEventListener("change", requestRender);
 
