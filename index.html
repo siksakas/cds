@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dig</title>
+    <link rel="stylesheet" href="dig.css" />
+  </head>
+  <body>
+    <!-- container for rest of page -->
+    <main class="dig">
+
+      <!-- left side of page -->
+      <div class="stage">
+        <!-- The bin: records standing in 3D, fading into the dark at the bottom -->
+        <div class="bin" id="bin">
+          <div class="records" id="records"></div>
+        </div>
+      </div>
+
+      <!-- right side of page -->
+      <aside class="dig-info">
+        <nav class="trail" id="trail" aria-label="Crates you've dug through"></nav>
+
+        <div aria-live="polite">
+          <h1 id="dig-title"></h1>
+          <p id="dig-artist"></p>
+          <p class="dig-year" id="dig-year"></p>
+        </div>
+
+
+        <div class="saved-head">
+          <p class="saved-title" id="saved-count">In your basket</p>
+          <button type="button" class="clear-saved" id="clear-saved">Clear</button>
+        </div>
+        <div class="saved" id="saved"></div>
+        <button type="button" class="checkout" id="checkout" disabled>Check out</button>
+        <button type="button" class="ghost go-home" id="go-home" hidden></button>
+
+        <p class="credit">
+          Album info, cover art and 30-second previews from the
+          <a href="https://performance-partners.apple.com/search-api" target="_blank" rel="noopener">iTunes Search API</a>
+          by Apple.<br />
+          Shelf inspired by <a href="https://www.tinycd.app/" target="_blank" rel="noopener">tinycd</a>;
+          lit with the <a href="https://polyhaven.com/a/st_fagans_interior" target="_blank" rel="noopener">St Fagans Interior</a> HDRI
+          from Poly Haven (CC0).
+        </p>
+      </aside>
+    </main>
+
+    <!-- Home: after checking out, your records go up on your own shelf (built by shelf.js) -->
+    <section class="home" id="home" aria-labelledby="home-title" hidden>
+      <div class="home-info">
+        <h2 id="home-title" tabindex="-1">Your shelf</h2>
+        <p id="home-caption"></p>
+        <p class="home-hint">Drag to look around, scroll to zoom in.</p>
+        <div class="home-actions">
+          <button type="button" id="back-to-store">Back to the store</button>
+          <button type="button" class="ghost" id="clear-shelf">Clear shelf</button>
+        </div>
+      </div>
+      <div class="room">
+        <div class="shelf" id="shelf"></div>
+        <!-- The shelf in 3D (drawn by shelf3d.js); the list above stays for keyboards and screen readers -->
+        <canvas class="shelf3d" id="shelf3d" aria-hidden="true"></canvas>
+      </div>
+    </section>
+
+    <script src="data.js"></script>
+    <script src="api.js"></script>
+    <script src="dig.js"></script>
+    <script src="shelf.js"></script>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        }
+      }
+    </script>
+    <script type="module" src="shelf3d.js"></script>
+  </body>
+</html>
