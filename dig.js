@@ -3,6 +3,10 @@
 //   Drag right       -> take the front record home (save it)
 // Scroll and the arrow keys work too.
 
+import { cds } from "./data.js";
+import { findSeed, findMore } from "./api.js";
+import { saved, owned, persist, sameRecord, isSaved } from "./store.js";
+
 const binEl = document.getElementById("bin");
 const recordsEl = document.getElementById("records");
 const titleEl = document.getElementById("dig-title");
@@ -10,10 +14,8 @@ const artistEl = document.getElementById("dig-artist");
 const yearEl = document.getElementById("dig-year");
 const savedCountEl = document.getElementById("saved-count");
 const savedEl = document.getElementById("saved");
-const checkoutButton = document.getElementById("checkout");
-const goHomeButton = document.getElementById("go-home");
 
-function atHome() {
+export function atHome() {
     return document.body.classList.contains("at-home");
 }
 
@@ -34,23 +36,6 @@ const SAVE_DISTANCE = 160;
 let records = [];
 let recordEls = [];
 let current = 0;
-
-// What's in your basket, and what you've already checked out and taken home to your shelf.
-// Both survive a reload.
-let saved = JSON.parse(localStorage.getItem("dig_saved") || "[]");
-let owned = JSON.parse(localStorage.getItem("dig_owned") || "[]");
-
-// Hand-picked records only get their iTunes id once the store answers,
-// so fall back to title and artist when either side doesn't have one yet
-function sameRecord(a, b) {
-    if (a.id && b.id) return a.id === b.id;
-    return a.title === b.title && a.artist === b.artist;
-}
-
-// In the basket or already on your shelf: either way it's yours, so crates leave it out
-function isSaved(record) {
-    return saved.some((s) => sameRecord(s, record)) || owned.some((o) => sameRecord(o, record));
-}
 
 
 // ---------- Crates ----------
@@ -156,6 +141,36 @@ function flip(direction) {
     if (next !== current) {
         current = next;
         layout();
+        if (direction > 0 && ++forwardFlips % FLIPS_PER_RESTOCK === 0) restock();
+    }
+}
+
+// ---------- Restocking ----------
+
+// Every few records you flip past, the shop slips a handful more into the back of the bin,
+// picked from the artists you've saved (or the hand-picked shelf, before you've saved any)
+const FLIPS_PER_RESTOCK = 3;
+const RESTOCK_SIZE = 6;
+let forwardFlips = 0;
+let restocking = false;
+
+async function restock() {
+    if (restocking) return;
+    restocking = true;
+    try {
+        const mine = saved.concat(owned);
+        const seeds = mine.length ? mine : cds;
+        const inBin = (r) => records.some((b) => sameRecord(b, r));
+        const fresh = await findMore(seeds, RESTOCK_SIZE, (r) => isSaved(r) || inBin(r));
+        if (!fresh.length) return;
+        const els = fresh.map(makeRecord);
+        records.push(...fresh);
+        recordEls.push(...els);
+        layout();
+    } catch (error) {
+        console.error(error);
+    } finally {
+        restocking = false;
     }
 }
 
@@ -197,7 +212,7 @@ function saveRecord(record) {
     }
 
     saved.push(record);
-    localStorage.setItem("dig_saved", JSON.stringify(saved));
+    persist();
     renderSaved(true);
     layout();
 }
@@ -206,7 +221,9 @@ function saveCurrent() {
     if (records[current]) saveRecord(records[current]);
 }
 
-function renderSaved(justAdded) {
+export function renderSaved(justAdded) {
+    const checkoutButton = document.getElementById("checkout");
+    const goHomeButton = document.getElementById("go-home");
     savedCountEl.textContent = saved.length ? "In your basket (" + saved.length + ")" : "In your basket";
     checkoutButton.disabled = !saved.length;
     goHomeButton.hidden = !owned.length;
@@ -228,9 +245,8 @@ function renderSaved(justAdded) {
 
 // Emptying the basket puts every record back at the back of the bin
 document.getElementById("clear-saved").addEventListener("click", function () {
-    const backHere = saved;
-    saved = [];
-    localStorage.removeItem("dig_saved");
+    const backHere = saved.splice(0);
+    persist();
     renderSaved();
     if (!backHere.length) return;
 

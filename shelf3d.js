@@ -15,6 +15,7 @@ import * as THREE from "three";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { getTracks } from "./api.js";
 
 const canvas = document.getElementById("shelf3d");
 const listEl = document.getElementById("shelf");
@@ -262,7 +263,7 @@ const tracklists = new Map();
 function tracksFor(record) {
     if (!record.id) return Promise.resolve([]);
     if (!tracklists.has(record.id)) {
-        tracklists.set(record.id, getTracks(record.id).catch(() => [])); // getTracks lives in api.js
+        tracklists.set(record.id, getTracks(record.id).catch(() => []));
     }
     return tracklists.get(record.id);
 }

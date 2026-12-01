@@ -1,5 +1,5 @@
 // hardcoded cd arr
-const cds = [
+export const cds = [
     {
         title: "4:00A.M.",
         artist: "Taeko Onuki",
