@@ -1,5 +1,4 @@
-// Talking to the record store: the iTunes Search API (Apple).
-// No key or login needed. Docs:
+// itunes API
 // https://performance-partners.apple.com/search-api
 
 const ITUNES = "https://itunes.apple.com";
