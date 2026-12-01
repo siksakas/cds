@@ -52,14 +52,6 @@ function renderShelf(justBought) {
     // The 3D shelf (shelf3d.js) draws itself from this
     document.dispatchEvent(new CustomEvent("shelf-change", { detail: { owned, justBought } }));
 
-    if (!owned.length) {
-        const empty = document.createElement("p");
-        empty.classList.add("shelf-empty");
-        empty.textContent = "Nothing on your shelf yet.";
-        shelfEl.appendChild(empty);
-        return;
-    }
-
     let arriving = 0;
     for (let start = 0; start < owned.length; start += PER_SHELF) {
         const row = document.createElement("div");

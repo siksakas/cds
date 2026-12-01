@@ -408,13 +408,6 @@ button[hidden] {
     background: #f4f3ef;
 }
 
-.shelf-empty {
-    color: #9a978f;
-    text-align: center;
-    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-    font-size: 13px;
-}
-
 /* The camera: a little above and to the right, so the shelf recedes to the left */
 .room {
     position: absolute;
