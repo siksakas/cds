@@ -5,10 +5,6 @@
 
 const binEl = document.getElementById("bin");
 const recordsEl = document.getElementById("records");
-const statusEl = document.getElementById("crate-status");
-const statusTextEl = document.getElementById("crate-status-text");
-const statusButton = document.getElementById("crate-status-button");
-const trailEl = document.getElementById("trail");
 const titleEl = document.getElementById("dig-title");
 const artistEl = document.getElementById("dig-artist");
 const yearEl = document.getElementById("dig-year");
@@ -34,12 +30,10 @@ const FLIP_ANGLE = -62;
 const FLIP_STEP = 90;
 const SAVE_DISTANCE = 160;
 
-// The crate you're digging through right now, and the crates you came through to get here.
-// The first crate is the hand-picked shelf from data.js.
+// The crate you're digging through: the hand-picked shelf from data.js
 let records = [];
 let recordEls = [];
 let current = 0;
-const trail = [];
 
 // What's in your basket, and what you've already checked out and taken home to your shelf.
 // Both survive a reload.
@@ -58,8 +52,6 @@ function isSaved(record) {
     return saved.some((s) => sameRecord(s, record)) || owned.some((o) => sameRecord(o, record));
 }
 
-// How many crates you dug through on this trip, for the shelf's caption
-let cratesVisited = 1;
 
 // ---------- Crates ----------
 
@@ -103,45 +95,6 @@ function makeRecord(record) {
     return el;
 }
 
-function hideStatus() {
-    statusEl.hidden = true;
-}
-
-// Return to one of the crates you passed through on the way here
-function goBackTo(index) {
-    trail.splice(index + 1);
-    hideStatus();
-    renderTrail();
-    fillBin(trail[index].records);
-}
-
-function renderTrail() {
-    trailEl.innerHTML = "";
-    trail.forEach(function (crate, i) {
-        if (i > 0) {
-            const sep = document.createElement("span");
-            sep.classList.add("trail-sep");
-            sep.textContent = "›";
-            sep.setAttribute("aria-hidden", "true");
-            trailEl.appendChild(sep);
-        }
-        if (i === trail.length - 1) {
-            const here = document.createElement("span");
-            here.classList.add("trail-here");
-            here.setAttribute("aria-current", "location");
-            here.textContent = crate.label;
-            trailEl.appendChild(here);
-        } else {
-            const back = document.createElement("button");
-            back.type = "button";
-            back.classList.add("trail-link");
-            back.textContent = crate.label;
-            back.addEventListener("click", function () { goBackTo(i); });
-            trailEl.appendChild(back);
-        }
-    });
-}
-
 // ---------- Laying out the bin ----------
 
 // Where a record sits. k = 0 is the front, positive is further back, negative is flipped.
@@ -173,7 +126,7 @@ function showCover(el) {
 }
 
 function describe(record) {
-    return [record.year, record.genre, record.format].filter(Boolean).join(" · ");
+    return [record.year, record.genre].filter(Boolean).join(" · ");
 }
 
 function layout() {
@@ -192,7 +145,7 @@ function layout() {
         artistEl.textContent = record.artist;
         yearEl.textContent = describe(record);
     } else {
-        titleEl.textContent = statusEl.hidden ? "You took everything" : "";
+        titleEl.textContent = "You took everything";
         artistEl.textContent = "";
         yearEl.textContent = "";
     }
@@ -207,9 +160,6 @@ function flip(direction) {
 }
 
 // ---------- Saving ----------
-
-// Which crate each record in the basket was taken from, so Clear can put it back there
-const cameFrom = new Map();
 
 // The pose of a record that has swooped into the basket (the grid of covers on the right)
 function inBasket() {
@@ -241,7 +191,6 @@ function saveRecord(record) {
             el.style.transition = "";
         }, 350);
 
-        cameFrom.set(record, trail[trail.length - 1]);
         records.splice(index, 1);
         recordEls.splice(index, 1);
         if (current > records.length - 1) current = Math.max(records.length - 1, 0);
@@ -277,29 +226,14 @@ function renderSaved(justAdded) {
     });
 }
 
-// Emptying the basket puts every record back in the crate it came from.
-// Ones from the crate you're standing at go to the back of the bin.
+// Emptying the basket puts every record back at the back of the bin
 document.getElementById("clear-saved").addEventListener("click", function () {
-    const cleared = saved;
+    const backHere = saved;
     saved = [];
     localStorage.removeItem("dig_saved");
     renderSaved();
-
-    const here = trail[trail.length - 1];
-    const backHere = [];
-    for (const record of cleared) {
-        const crate = cameFrom.get(record);
-        cameFrom.delete(record);
-        if (!crate || crate === here) {
-            backHere.push(record); // unknown origin (e.g. after a reload): this crate
-        } else if (trail.includes(crate)) {
-            crate.records.push(record);
-        }
-        // A crate you've walked away from is dug fresh next time, so it'll be there anyway
-    }
     if (!backHere.length) return;
 
-    hideStatus();
     const els = backHere.map(makeRecord);
     records.push(...backHere);
     recordEls.push(...els);
@@ -430,14 +364,13 @@ const shelf = cds.map((cd) => ({ ...cd }))
     .filter((record) => !isSaved(record))
     .sort((a, b) => a.year - b.year);
 shelf.forEach(function (record) {
-    record.lookingUp = findSeed(record)
+    findSeed(record)
         .then((found) => {
             const { hiCover, ...info } = found;
             Object.assign(record, info);
             if (hiCover) swapInSharperCover(record, hiCover);
         })
-        .catch(console.error)
-        .finally(() => { delete record.lookingUp; });
+        .catch(console.error);
 });
 
 // The covers in imgs/ are small, so once the store has a seed record, use its full-size art.
@@ -452,8 +385,6 @@ function swapInSharperCover(record, url) {
     big.src = url;
 }
 
-trail.push({ label: "My shelf", records: shelf });
-renderTrail();
 renderSaved();
 // index.html#3 opens partway through the shelf
 fillBin(shelf, parseInt(location.hash.slice(1)) || 0);

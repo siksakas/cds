@@ -5,7 +5,15 @@
 
 const homeEl = document.getElementById("home");
 const shelfEl = document.getElementById("shelf");
-const homeCaptionEl = document.getElementById("home-caption");
+const homeActionsEl = document.getElementById("home-actions");
+const editActionsEl = document.getElementById("edit-actions");
+const editHintEl = document.getElementById("edit-hint");
+const editShelfButton = document.getElementById("edit-shelf");
+const removeButton = document.getElementById("remove-selected");
+
+// Editing: click records to pick them, then take them all off the shelf at once
+let editing = false;
+let picked = new Set(); // indexes into `owned`
 
 // Records per shelf before starting a new shelf underneath
 const PER_SHELF = 26;
@@ -13,35 +21,26 @@ const PER_SHELF = 26;
 function checkout() {
     if (!saved.length) return;
     const bought = saved.slice();
-    const crates = cratesVisited;
 
     owned.push(...bought);
     saved = [];
     localStorage.setItem("dig_owned", JSON.stringify(owned));
     localStorage.removeItem("dig_saved");
-    cratesVisited = 1;
     renderSaved();
 
-    goHome(bought, crates);
+    goHome(bought);
 }
 
-function goHome(justBought = [], crates = 0) {
+function goHome(justBought = []) {
     document.body.classList.add("at-home");
     homeEl.hidden = false;
-
-    if (justBought.length) {
-        const records = justBought.length === 1 ? "1 record" : justBought.length + " records";
-        const from = crates === 1 ? "one crate" : crates + " crates";
-        homeCaptionEl.textContent = "You brought home " + records + ", dug out of " + from + ".";
-    } else {
-        homeCaptionEl.textContent = owned.length === 1 ? "1 record." : owned.length + " records.";
-    }
-
+    setEditing(false);
     renderShelf(justBought);
     document.getElementById("home-title").focus();
 }
 
 function leaveHome() {
+    setEditing(false);
     document.body.classList.remove("at-home");
     homeEl.hidden = true;
     goHomeButton.focus();
@@ -49,6 +48,7 @@ function leaveHome() {
 
 function renderShelf(justBought) {
     shelfEl.innerHTML = "";
+    editShelfButton.hidden = !owned.length;
     // The 3D shelf (shelf3d.js) draws itself from this
     document.dispatchEvent(new CustomEvent("shelf-change", { detail: { owned, justBought } }));
 
@@ -93,6 +93,7 @@ function makeSpine(record, arriveOrder) {
     button.classList.add("shelf-record");
     button.setAttribute("aria-label", record.title + " by " + record.artist);
     button.style.setProperty("--cover", `url("${record.cover}")`);
+    button.setAttribute("aria-pressed", "false");
     if (arriveOrder >= 0) {
         button.classList.add("is-arriving");
         button.style.setProperty("--n", arriveOrder);
@@ -121,12 +122,47 @@ function makeSpine(record, arriveOrder) {
 checkoutButton.addEventListener("click", checkout);
 goHomeButton.addEventListener("click", function () { goHome(); });
 document.getElementById("back-to-store").addEventListener("click", leaveHome);
-document.getElementById("clear-shelf").addEventListener("click", function () {
-    owned = [];
-    localStorage.removeItem("dig_owned");
+function setEditing(on) {
+    editing = on;
+    picked = new Set();
+    homeEl.classList.toggle("is-editing", on);
+    homeActionsEl.hidden = on;
+    editActionsEl.hidden = !on;
+    editHintEl.hidden = !on;
+    showPicked();
+}
+
+// Mark the picked records (the 3D shelf pulls them forward) and count them on the button
+function showPicked() {
+    for (const button of shelfEl.querySelectorAll(".shelf-record")) {
+        button.setAttribute("aria-pressed", String(picked.has(Number(button.dataset.index))));
+    }
+    removeButton.disabled = !picked.size;
+    removeButton.textContent = picked.size ? "Remove " + picked.size : "Remove";
+    document.dispatchEvent(new CustomEvent("shelf-pick", { detail: { picked } }));
+}
+
+editShelfButton.addEventListener("click", function () { setEditing(true); });
+document.getElementById("done-editing").addEventListener("click", function () { setEditing(false); });
+
+// Clicking a record (on the 3D shelf, or its button in the hidden list) picks it
+shelfEl.addEventListener("click", function (event) {
+    const button = event.target.closest(".shelf-record");
+    if (!editing || !button) return;
+    const index = Number(button.dataset.index);
+    if (picked.has(index)) picked.delete(index);
+    else picked.add(index);
+    showPicked();
+});
+
+removeButton.addEventListener("click", function () {
+    owned = owned.filter(function (record, i) { return !picked.has(i); });
+    if (owned.length) localStorage.setItem("dig_owned", JSON.stringify(owned));
+    else localStorage.removeItem("dig_owned");
+    setEditing(false);
     renderShelf([]);
     renderSaved();
-    homeCaptionEl.textContent = "";
+    document.getElementById("home-title").focus();
 });
 
 renderSaved();
