@@ -30,5 +30,17 @@ const cds = [
         year: 2025,
         cover: "imgs/love.png"
     },
+    {
+        title: "m.i.a.?",
+        artist: "yuni",
+        year: 2025,
+        cover: "imgs/yuni.jpg"
+    },
+    {
+        title: "both of us",
+        artist: "bixby",
+        year: 2025,
+        cover: "imgs/bixby.jpg"
+    },
 ];
 

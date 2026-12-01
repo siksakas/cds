@@ -28,8 +28,11 @@ async function findSeed(seed) {
         limit: 10,
     });
     const simple = (text) => text.toLowerCase().replace(/[^a-z0-9]/g, "");
-    const match = songs.find((s) => simple(s.trackName) === simple(seed.title))
-        || songs.find((s) => simple(s.artistName) === simple(seed.artist));
+    const sameTitle = (s) => simple(s.trackName) === simple(seed.title);
+    const sameArtist = (s) => simple(s.artistName) === simple(seed.artist);
+    const match = songs.find((s) => sameTitle(s) && sameArtist(s))
+        || songs.find(sameArtist)
+        || songs.find(sameTitle);
     if (!match) return {};
     return {
         id: match.collectionId,
