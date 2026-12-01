@@ -3,6 +3,9 @@
 // The shelf is built from CSS 3D boxes, the same way the crate is.
 // Visual reference: tinycd (https://www.tinycd.app/)
 
+import { saved, owned, persist } from "./store.js";
+import { renderSaved } from "./dig.js";
+
 const homeEl = document.getElementById("home");
 const shelfEl = document.getElementById("shelf");
 const homeActionsEl = document.getElementById("home-actions");
@@ -10,6 +13,8 @@ const editActionsEl = document.getElementById("edit-actions");
 const editHintEl = document.getElementById("edit-hint");
 const editShelfButton = document.getElementById("edit-shelf");
 const removeButton = document.getElementById("remove-selected");
+const checkoutButton = document.getElementById("checkout");
+const goHomeButton = document.getElementById("go-home");
 
 // Editing: click records to pick them, then take them all off the shelf at once
 let editing = false;
@@ -20,12 +25,10 @@ const PER_SHELF = 26;
 
 function checkout() {
     if (!saved.length) return;
-    const bought = saved.slice();
+    const bought = saved.splice(0);
 
     owned.push(...bought);
-    saved = [];
-    localStorage.setItem("dig_owned", JSON.stringify(owned));
-    localStorage.removeItem("dig_saved");
+    persist();
     renderSaved();
 
     goHome(bought);
@@ -148,9 +151,9 @@ shelfEl.addEventListener("click", function (event) {
 });
 
 removeButton.addEventListener("click", function () {
-    owned = owned.filter(function (record, i) { return !picked.has(i); });
-    if (owned.length) localStorage.setItem("dig_owned", JSON.stringify(owned));
-    else localStorage.removeItem("dig_owned");
+    const kept = owned.filter(function (record, i) { return !picked.has(i); });
+    owned.splice(0, owned.length, ...kept);
+    persist();
     setEditing(false);
     renderShelf([]);
     renderSaved();
