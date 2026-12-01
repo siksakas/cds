@@ -20,7 +20,7 @@
 
       <!-- right side of page -->
       <aside class="dig-info">
-        <nav class="trail" id="trail" aria-label="Crates you've dug through"></nav>
+        <div class="trail">My shelf</div>
 
         <div aria-live="polite">
           <h1 id="dig-title"></h1>
@@ -52,11 +52,14 @@
     <section class="home" id="home" aria-labelledby="home-title" hidden>
       <div class="home-info">
         <h2 id="home-title" tabindex="-1">Your shelf</h2>
-        <p id="home-caption"></p>
-        <p class="home-hint">Drag to look around, scroll to zoom in.</p>
-        <div class="home-actions">
+        <p class="home-hint" id="edit-hint" hidden>Click the records you want to take off your shelf.</p>
+        <div class="home-actions" id="home-actions">
           <button type="button" id="back-to-store">Back to the store</button>
-          <button type="button" class="ghost" id="clear-shelf">Clear shelf</button>
+          <button type="button" class="ghost" id="edit-shelf">Edit shelf</button>
+        </div>
+        <div class="home-actions" id="edit-actions" hidden>
+          <button type="button" id="remove-selected" disabled>Remove</button>
+          <button type="button" class="ghost" id="done-editing">Cancel</button>
         </div>
       </div>
       <div class="room">

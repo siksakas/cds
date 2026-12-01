@@ -228,79 +228,13 @@ button:hover {
     from { opacity: 0; }
 }
 
-@keyframes lift-in {
-    from { transform: translateY(80px) scale(0.92); opacity: 0; }
-}
-
-@keyframes slide-out {
-    from { transform: translateX(0); }
-    to { transform: translateX(42%); }
-}
-
-/* ---------- Crate status: loading, empty, error ---------- */
-
-.stage {
-    position: relative;
-}
-
-.crate-status {
-    position: absolute;
-    inset: 0 0 30% 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 16px;
-    text-align: center;
-    color: #c9c9cf;
-    font-size: 18px;
-}
-
-.crate-status[hidden] {
-    display: none;
-}
-
-.crate-status p {
-    max-width: 360px;
-    margin: 0;
-    animation: breathe 1.6s ease-in-out infinite alternate;
-}
-
-@keyframes breathe {
-    from { opacity: 0.55; }
-}
-
-/* ---------- Trail of crates ---------- */
+/* ---------- Which crate you're in ---------- */
 
 .trail {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 6px;
     margin-bottom: 18px;
     font-size: 12px;
     letter-spacing: 1px;
     text-transform: uppercase;
-    color: #77777f;
-}
-
-.trail-link {
-    padding: 0;
-    background: none;
-    color: #77777f;
-    font-size: inherit;
-    letter-spacing: inherit;
-    text-transform: inherit;
-    text-decoration: underline;
-    text-underline-offset: 3px;
-}
-
-.trail-link:hover {
-    background: none;
-    color: #f2f2f2;
-}
-
-.trail-here {
     color: #f2f2f2;
 }
 
@@ -332,12 +266,6 @@ button:focus-visible {
 
 button[hidden] {
     display: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .crate-status p {
-        animation: none;
-    }
 }
 
 /* ---------- Checkout ---------- */
@@ -446,6 +374,16 @@ button[hidden] {
     margin-top: 24px;
 }
 
+.home-actions[hidden],
+.home-actions button[hidden] {
+    display: none;
+}
+
+.home-actions button:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
 /* Pill buttons with a hairline border */
 .home-actions button {
     font-family: inherit;
@@ -456,7 +394,7 @@ button[hidden] {
     color: #fff;
 }
 
-.home-actions button:hover {
+.home-actions button:hover:not(:disabled) {
     background: #3a3935;
 }
 

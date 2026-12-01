@@ -34,10 +34,8 @@ async function findSeed(seed) {
     if (!match) return {};
     return {
         id: match.collectionId,
-        artistId: match.artistId,
         genre: match.primaryGenreName,
         album: match.collectionName.replace(/ - (Single|EP)$/, ""),
-        seedTrack: match.trackId,
         hiCover: bigArt(match.artworkUrl100),
     };
 }

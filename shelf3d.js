@@ -36,6 +36,7 @@ const ROW_GAP = 27;   // from one shelf to the one below
 const LIFT = 3.2;     // how far a case rises when you point at it
 const DROP = 22;      // how far a new case falls from when it arrives
 const DROP_TIME = 650;
+const PULL = 7;       // how far a case slides out toward you when you pick it to remove
 
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -409,7 +410,7 @@ function makeShelf(length) {
 
 // ---------- Building the shelf from what you own ----------
 
-let cases = [];       // { group, record, restY, lift, liftTarget, dropStart }
+let cases = [];       // { group, record, restY, restZ, lift, liftTarget, pull, pullTarget, dropStart }
 let pickables = [];   // meshes the pointer can hit, each knowing its case
 
 function build(owned, justBought) {
@@ -444,7 +445,7 @@ function build(owned, justBought) {
         group.position.set(-length / 2 + 4 + CASE_T / 2 + slot * (CASE_T + CASE_GAP), restY, caseZ);
         world.add(group);
 
-        const entry = { group, record, index: i, restY, lift: 0, liftTarget: 0, dropStart: 0 };
+        const entry = { group, record, index: i, restY, restZ: caseZ, lift: 0, liftTarget: 0, pull: 0, pullTarget: 0, dropStart: 0 };
         if (justBought.includes(record) && !reduceMotion) {
             entry.dropStart = now + 500 + arriving++ * 140;
             group.visible = false;
@@ -489,11 +490,20 @@ function frameScene() {
 
     // Then fit what the camera actually sees: the shelf's outline on screen, centred in the
     // open space beside the text with a margin all round. A few passes settle it.
+    // The outline comes from each shelf and case on its own, not one box around everything,
+    // so the empty air above the open end of the shelf doesn't push the shelf down the screen.
     const corners = [];
-    for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {
-        corners.push(new THREE.Vector3(x, y, z));
+    for (const child of world.children) {
+        const part = new THREE.Box3().setFromObject(child);
+        if (!child.userData.isShelf) part.max.y += LIFT; // leave room for a lifted case
+        for (const x of [part.min.x, part.max.x]) for (const y of [part.min.y, part.max.y]) for (const z of [part.min.z, part.max.z]) {
+            corners.push(new THREE.Vector3(x, y, z));
+        }
     }
     const MARGIN = 0.14; // of the screen's half-height
+    // The heavy plank sits at the bottom of the outline, so centring the outline exactly
+    // still reads as low. Sit it a little above the middle instead.
+    const RAISE = 0.14; // of the screen's half-height
     const right = new THREE.Vector3();
     const up = new THREE.Vector3();
     for (let pass = 0; pass < 4; pass++) {
@@ -513,9 +523,9 @@ function frameScene() {
         right.setFromMatrixColumn(camera.matrixWorld, 0);
         up.setFromMatrixColumn(camera.matrixWorld, 1);
         target.addScaledVector(right, ((minX + maxX) / 2 - (openLeft + 1) / 2) * perNdcX);
-        target.addScaledVector(up, ((minY + maxY) / 2) * perNdcY);
+        target.addScaledVector(up, ((minY + maxY) / 2 - RAISE) * perNdcY);
         // ...and move in or out until it just fills it
-        const fill = Math.max((maxX - minX) / (1 - openLeft - 2 * MARGIN), (maxY - minY) / (2 - 2 * MARGIN));
+        const fill = Math.max((maxX - minX) / (1 - openLeft - 2 * MARGIN), (maxY - minY) / (2 - 2 * MARGIN - 2 * RAISE));
         distance *= fill;
     }
     camera.position.copy(target).addScaledVector(direction, distance);
@@ -558,7 +568,11 @@ function frame(now) {
         entry.lift += (entry.liftTarget - entry.lift) * (reduceMotion ? 1 : 0.22);
         if (Math.abs(entry.liftTarget - entry.lift) > 0.01) moving = true;
         else entry.lift = entry.liftTarget;
+        entry.pull += (entry.pullTarget - entry.pull) * (reduceMotion ? 1 : 0.2);
+        if (Math.abs(entry.pullTarget - entry.pull) > 0.01) moving = true;
+        else entry.pull = entry.pullTarget;
         entry.group.position.y = entry.restY + entry.lift + drop;
+        entry.group.position.z = entry.restZ + entry.pull;
     }
 
     if (controls.update()) moving = true; // still gliding after a drag
@@ -628,9 +642,26 @@ let turning = false;
 controls.addEventListener("start", function () { turning = true; setHovered(null); });
 controls.addEventListener("end", function () { turning = false; });
 
+const editing = () => document.getElementById("home").classList.contains("is-editing");
+
 canvas.addEventListener("pointermove", function (event) {
     if (!turning) setHovered(caseAt(event));
-    canvas.style.cursor = turning ? "grabbing" : "grab";
+    canvas.style.cursor = turning ? "grabbing" : hovered && editing() ? "pointer" : "grab";
+});
+
+// While editing the shelf, a click (not a drag) on a case picks it: press its button in the list
+let downAt = null;
+canvas.addEventListener("pointerdown", function (event) { downAt = { x: event.clientX, y: event.clientY }; });
+canvas.addEventListener("click", function (event) {
+    if (!editing() || !downAt || Math.hypot(event.clientX - downAt.x, event.clientY - downAt.y) > 5) return;
+    const entry = caseAt(event);
+    if (entry) listEl.querySelector('.shelf-record[data-index="' + entry.index + '"]').click();
+});
+
+// Picked cases slide out toward you, ready to come off the shelf
+document.addEventListener("shelf-pick", function (event) {
+    for (const entry of cases) entry.pullTarget = event.detail.picked.has(entry.index) ? PULL : 0;
+    requestRender();
 });
 canvas.addEventListener("pointerleave", function () { setHovered(null); });
 
