@@ -1,5 +1,5 @@
 // Your shelf at home, in 3D, drawn with three.js (https://threejs.org).
-// Clear plastic CD cases stand spine-out on a white wall shelf.
+// Clear plastic CD cases stand spine-out on a white wall shelf, with your books after them.
 // Drag to turn the view, scroll to zoom, and point at a case to lift it.
 //
 // shelf.js decides what's on the shelf and calls drawShelf3d() whenever that changes.
@@ -22,7 +22,8 @@ const CASE_W = 1.15;    // how thick a case is (the width of its spine)
 const CASE_H = 12.5;    // how tall
 const CASE_D = 14.2;    // how deep, from spine to back
 const CASE_GAP = 0.05;  // space between cases
-const PER_SHELF = 26;   // cases on one shelf before starting a new shelf below
+const ROW_MAX = 31;     // how much of a shelf (in cm) fills up before starting a new shelf below
+const BOOK_GAP = 1.5;   // space between the last record and the first book
 
 const SHELF_H = 2.6;    // thickness of the shelf
 const SHELF_D = 19;     // depth of the shelf
@@ -304,6 +305,202 @@ function makeCase(record) {
     return group;
 }
 
+// ---------- Building a book ----------
+
+// Books come in different sizes. Each book's size is worked out from its id, so the same
+// book is always the same size: thick or thin, tall or short.
+function bookSize(book) {
+    let n = 0;
+    for (const ch of String(book.id)) n = (n * 31 + ch.charCodeAt(0)) % 100000;
+    return {
+        w: 1.8 + (n % 17) / 10,          // 1.8 to 3.4 cm thick
+        h: 18.5 + ((n >> 3) % 23) / 10,  // 18.5 to 20.7 cm tall
+        d: 13 + ((n >> 6) % 15) / 10,    // 13 to 14.4 cm deep
+        hue: n % 360,
+    };
+}
+
+const pagesMaterial = new THREE.MeshStandardMaterial({ color: 0xefe7d4, roughness: 0.95 });
+
+// Each book's cover picture, loaded once. Google's pictures can't be used in 3D (Google
+// doesn't allow it), so this asks Open Library for the cover with the same ISBN.
+// Resolves to an Image, or null if there's no cover.
+const bookCovers = {};
+function loadBookCover(book) {
+    if (!bookCovers[book.id]) {
+        bookCovers[book.id] = new Promise(function (resolve) {
+            if (!book.isbn) return resolve(null);
+            const img = new Image();
+            img.crossOrigin = "anonymous";
+            img.onload = function () {
+                resolve(img.width > 10 ? img : null);
+            };
+            img.onerror = function () {
+                resolve(null);
+            };
+            img.src = "https://covers.openlibrary.org/b/isbn/" + book.isbn + "-L.jpg?default=false";
+        });
+    }
+    return bookCovers[book.id];
+}
+
+// A canvas that becomes a picture on the book. `draw(ctx, cover)` paints it, first with no
+// cover (a plain cloth colour), then again once the cover has loaded.
+function bookSurface(book, width, height, draw) {
+    const c = document.createElement("canvas");
+    c.width = width;
+    c.height = height;
+    const ctx = c.getContext("2d");
+    const picture = new THREE.CanvasTexture(c);
+    function paint(cover) {
+        draw(ctx, cover);
+        picture.needsUpdate = true;
+    }
+    paint(null);
+    loadBookCover(book).then(function (cover) {
+        if (cover) paint(cover);
+    });
+    return paper(picture);
+}
+
+function clothColour(book, light) {
+    return "hsl(" + bookSize(book).hue + ", 28%, " + light + "%)";
+}
+
+// The front: the cover picture, or the title and author printed on cloth
+function bookFrontMaterial(book) {
+    return bookSurface(book, 512, 740, function (ctx, cover) {
+        const w = ctx.canvas.width, h = ctx.canvas.height;
+        if (cover) {
+            ctx.drawImage(cover, 0, 0, w, h);
+            return;
+        }
+        ctx.fillStyle = clothColour(book, 30);
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        ctx.font = "bold 46px " + FONT;
+        // The title, wrapped onto up to 4 lines
+        const words = book.title.split(" ");
+        let line = "", y = 150, lines = 0;
+        for (const word of words) {
+            const next = line ? line + " " + word : word;
+            if (ctx.measureText(next).width > w - 90 && line) {
+                ctx.fillText(line, w / 2, y);
+                y += 58;
+                line = word;
+                if (++lines === 3) break;
+            } else {
+                line = next;
+            }
+        }
+        if (lines < 4) ctx.fillText(fit(ctx, line, w - 90), w / 2, y);
+        ctx.font = "30px " + FONT;
+        ctx.fillText(fit(ctx, book.author, w - 90), w / 2, h - 120);
+    });
+}
+
+// The spine: a strip from the cover (or plain cloth), with the title and author down it
+function bookSpineMaterial(book, size) {
+    const width = Math.round(96 * size.w / CASE_W * 0.55);
+    return bookSurface(book, width, 1280, function (ctx, cover) {
+        const w = ctx.canvas.width, h = ctx.canvas.height;
+        ctx.fillStyle = clothColour(book, 26);
+        ctx.fillRect(0, 0, w, h);
+        if (cover) {
+            const strip = cover.width * 0.06;
+            ctx.drawImage(cover, 0, 0, strip, cover.height, 0, 0, w, h);
+            ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+            ctx.fillRect(0, 0, w, h);
+        }
+        ctx.save();
+        ctx.translate(w / 2, 80);
+        ctx.rotate(Math.PI / 2);
+        ctx.fillStyle = "#fff";
+        ctx.textBaseline = "middle";
+        ctx.font = "bold " + Math.min(54, w * 0.42) + "px " + FONT;
+        const title = fit(ctx, book.title, 760);
+        ctx.fillText(title, 0, 0);
+        const titleWidth = ctx.measureText(title).width + 40;
+        ctx.font = Math.min(42, w * 0.32) + "px " + FONT;
+        ctx.globalAlpha = 0.8;
+        ctx.fillText(fit(ctx, book.author, h - 160 - titleWidth), titleWidth, 0);
+        ctx.restore();
+    });
+}
+
+// The back: the cover's colour, darkened, with the title and author
+function bookBackMaterial(book) {
+    return bookSurface(book, 512, 740, function (ctx, cover) {
+        const w = ctx.canvas.width, h = ctx.canvas.height;
+        let colour = clothColour(book, 24);
+        if (cover) {
+            const tiny = document.createElement("canvas");
+            tiny.width = tiny.height = 1;
+            const t = tiny.getContext("2d");
+            t.drawImage(cover, 0, 0, 1, 1);
+            const px = t.getImageData(0, 0, 1, 1).data;
+            colour = "rgb(" + px[0] * 0.45 + ", " + px[1] * 0.45 + ", " + px[2] * 0.45 + ")";
+        }
+        ctx.fillStyle = colour;
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        ctx.font = "bold 34px " + FONT;
+        ctx.fillText(fit(ctx, book.title, w - 90), w / 2, 90);
+        ctx.font = "24px " + FONT;
+        ctx.fillText(fit(ctx, book.author, w - 90), w / 2, 140);
+        if (book.year) ctx.fillText(String(book.year), w / 2, h - 90);
+    });
+}
+
+// A hardback: a block of cream pages inside a slightly bigger cover (front, back and spine
+// boards). Like a case, it stands with its spine facing you (+z) and its front facing right (+x).
+const BOARD = 0.18; // thickness of the cover boards
+function makeBook(book) {
+    const size = bookSize(book);
+    const group = new THREE.Group();
+    const middle = size.h / 2;
+    const edge = new THREE.MeshStandardMaterial({ color: clothColour(book, 22), roughness: 0.8 });
+
+    // A box has 6 faces: right, left, top, bottom, front (+z), back (-z)
+    const frontBoard = new THREE.Mesh(
+        new THREE.BoxGeometry(BOARD, size.h, size.d),
+        [bookFrontMaterial(book), edge, edge, edge, edge, edge]
+    );
+    frontBoard.position.set(size.w / 2 - BOARD / 2, middle, 0);
+
+    const backBoard = new THREE.Mesh(
+        new THREE.BoxGeometry(BOARD, size.h, size.d),
+        [edge, bookBackMaterial(book), edge, edge, edge, edge]
+    );
+    backBoard.position.set(-size.w / 2 + BOARD / 2, middle, 0);
+
+    const spine = new THREE.Mesh(
+        new THREE.BoxGeometry(size.w, size.h, BOARD),
+        [edge, edge, edge, edge, bookSpineMaterial(book, size), edge]
+    );
+    spine.position.set(0, middle, size.d / 2 - BOARD / 2);
+
+    // The pages sit a little inside the cover on the top, bottom and open side
+    const pages = new THREE.Mesh(
+        new THREE.BoxGeometry(size.w - BOARD * 2, size.h - 0.5, size.d - BOARD - 0.3),
+        pagesMaterial
+    );
+    pages.position.set(0, middle, -BOARD / 2 - 0.15);
+
+    for (const part of [frontBoard, backBoard, spine, pages]) {
+        part.castShadow = true;
+        part.receiveShadow = true;
+    }
+    group.add(frontBoard, backBoard, spine, pages);
+    group.userData.width = size.w;
+    group.userData.depth = size.d;
+    return group;
+}
+
 // A thick white plank with a low lip along the back. Its top is at y = 0.
 function makeShelf(length) {
     const plank = new THREE.Mesh(new THREE.BoxGeometry(length, SHELF_H, SHELF_D), shelfWhite);
@@ -322,47 +519,72 @@ function makeShelf(length) {
     return shelf;
 }
 
-// ---------- Putting your records on the shelf ----------
+// ---------- Putting your records and books on the shelf ----------
 
-// Every case on the shelf, each with how far it's lifted, pulled out and still to drop
+function isBook(item) {
+    return item.kind === "book" || item.author !== undefined;
+}
+
+// Every case and book on the shelf, each with how far it's lifted, pulled out and still to drop
 let cases = [];
 let shelfLength = 0;
 let shelfRows = 0;
 
-function drawShelf3d(owned, justBought) {
+function drawShelf3d(items, justBought) {
     fitCanvas();
     world.clear();
     cases = [];
 
-    const rows = Math.max(1, Math.ceil(owned.length / PER_SHELF));
-    const perRow = Math.max(1, Math.min(owned.length, PER_SHELF));
-    // The shelf grows with your collection. The cases fill about its left third.
-    const length = Math.max(40, perRow * (CASE_W + CASE_GAP) * 2.2 + 8);
-    const firstX = -length / 2 + 4;                         // where the first case stands
-    const caseZ = -SHELF_D / 2 + LIP_D + 0.4 + CASE_D / 2;  // pushed back against the lip
+    // Build each case or book, and work out where it stands: left to right along a shelf,
+    // moving down to a new shelf when this one is full. Books start a little after the records.
+    const groups = [];
+    const spots = []; // { row, x } for each one, x being its left edge
+    let row = 0;
+    let x = 0;
+    let longest = 0;
+    for (let i = 0; i < items.length; i++) {
+        const book = isBook(items[i]);
+        const group = book ? makeBook(items[i]) : makeCase(items[i]);
+        const width = book ? group.userData.width : CASE_W;
+        if (book && i > 0 && !isBook(items[i - 1])) x += BOOK_GAP;
+        if (x > 0 && x + width > ROW_MAX) {
+            row++;
+            x = 0;
+        }
+        groups.push(group);
+        spots.push({ row: row, x: x, width: width });
+        x += width + CASE_GAP;
+        longest = Math.max(longest, x);
+    }
 
-    for (let row = 0; row < rows; row++) {
+    const rows = row + 1;
+    // The shelf grows with your collection. The cases and books fill about its left third.
+    const length = Math.max(40, longest * 2.2 + 8);
+    const firstX = -length / 2 + 4; // where the first one stands
+    const backZ = -SHELF_D / 2 + LIP_D + 0.4; // everything is pushed back against the lip
+
+    for (let r = 0; r < rows; r++) {
         const shelf = makeShelf(length);
-        shelf.position.y = -row * ROW_GAP;
+        shelf.position.y = -r * ROW_GAP;
         world.add(shelf);
     }
 
     let newOnes = 0;
-    for (let i = 0; i < owned.length; i++) {
-        const row = Math.floor(i / PER_SHELF);
-        const slot = i % PER_SHELF;
-        const group = makeCase(owned[i]);
-        group.userData.index = i; // so a click on any part of the case knows which record it is
-        group.position.x = firstX + CASE_W / 2 + slot * (CASE_W + CASE_GAP);
+    for (let i = 0; i < items.length; i++) {
+        const group = groups[i];
+        const spot = spots[i];
+        group.userData.index = i; // so a click on any part knows which one it is
+        group.position.x = firstX + spot.x + spot.width / 2;
         world.add(group);
 
-        // New cases start up in the air, each a little higher than the last, and fall into place
+        // New ones start up in the air, each a little higher than the last, and fall into place
         let drop = 0;
-        if (justBought.includes(owned[i]) && !reduceMotion) {
+        if (justBought.includes(items[i]) && !reduceMotion) {
             drop = DROP + newOnes * 8;
             newOnes++;
         }
-        cases.push({ group: group, index: i, restY: -row * ROW_GAP, restZ: caseZ, lift: 0, pull: 0, drop: drop });
+        const depth = isBook(items[i]) ? group.userData.depth : CASE_D;
+        cases.push({ group: group, index: i, restY: -spot.row * ROW_GAP, restZ: backZ + depth / 2, lift: 0, pull: 0, drop: drop });
     }
 
     // Only re-aim the camera when the shelf changes size, so adding or removing
@@ -384,7 +606,7 @@ function aimCamera() {
     // A box around all the shelves, tall enough for a lifted case
     const box = new THREE.Box3(
         new THREE.Vector3(-shelfLength / 2, -(shelfRows - 1) * ROW_GAP - SHELF_H, -SHELF_D / 2),
-        new THREE.Vector3(shelfLength / 2, CASE_H + LIFT, SHELF_D / 2)
+        new THREE.Vector3(shelfLength / 2, (cases.some(function (c) { return c.group.userData.width; }) ? 21 : CASE_H) + LIFT, SHELF_D / 2)
     );
     const center = box.getCenter(new THREE.Vector3());
     const radius = box.getSize(new THREE.Vector3()).length() / 2;
@@ -526,4 +748,4 @@ listEl.addEventListener("focusout", function () {
 
 // This file loads after shelf.js. If the page opened at home, shelf.js tried to draw the
 // shelf before this was ready, so draw it now.
-if (document.body.classList.contains("at-home")) drawShelf3d(owned, []);
+if (document.body.classList.contains("at-home")) drawShelf3d(shelfItems(), []);
