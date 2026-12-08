@@ -39,11 +39,12 @@ function onShelf(record) {
 // ---------- The left side: the albums ----------
 
 // One button per album: its cover, title and artist.
-// Albums in your basket or on your shelf are faded and say where they are.
+// Albums already on your shelf are left out. Albums in your basket are greyed out.
 function renderResults() {
     resultsEl.innerHTML = "";
     for (let i = 0; i < results.length; i++) {
         const record = results[i];
+        if (onShelf(record)) continue; // already bought
         const button = document.createElement("button");
         button.type = "button";
         button.classList.add("result");
@@ -62,29 +63,18 @@ function renderResults() {
         artist.textContent = record.artist;
 
         button.append(img, title, artist);
+        button.dataset.i = i;
 
-        const where = document.createElement("span");
-        where.classList.add("result-where");
-        if (onShelf(record)) {
-            // Already bought, so clicking does nothing. aria-disabled rather than disabled,
-            // so you can still Tab to it and hear what it is.
-            button.setAttribute("aria-disabled", "true");
-            where.textContent = "On your shelf";
-            button.appendChild(where);
-        } else if (inBasket(record)) {
-            // aria-pressed tells screen readers this button is switched "on"
-            button.setAttribute("aria-pressed", "true");
-            where.textContent = "In your basket";
-            button.appendChild(where);
-        } else {
-            button.setAttribute("aria-pressed", "false");
-        }
+        // In your basket: greyed out (style.css). aria-pressed tells screen readers
+        // this button is switched "on".
+        button.setAttribute("aria-pressed", inBasket(record) ? "true" : "false");
 
         // Clicking it (or pressing Enter) puts it in the basket, or takes it back out
         button.addEventListener("click", function () {
             if (inBasket(record)) removeFromBasket(record);
             else addToBasket(record);
-            resultsEl.children[i].focus(); // the list was redrawn: keep your place in it
+            // The list was redrawn: keep your place in it
+            resultsEl.querySelector('[data-i="' + i + '"]').focus();
         });
 
         resultsEl.appendChild(button);
@@ -110,7 +100,9 @@ searchForm.addEventListener("submit", async function (event) {
         if (results.length === 0) {
             statusEl.textContent = "No albums found for “" + term + "”.";
         } else {
-            statusEl.textContent = results.length + " albums for “" + term + "”";
+            // Only count the ones shown: albums already on your shelf are left out
+            const shown = results.filter(function (r) { return !onShelf(r); }).length;
+            statusEl.textContent = shown + " albums for “" + term + "”";
         }
         renderResults();
     } catch (error) {
