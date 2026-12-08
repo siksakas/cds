@@ -36,8 +36,6 @@
         <button type="button" class="checkout" id="checkout" disabled>Check out</button>
         <button type="button" class="ghost go-home" id="go-home" hidden></button>
 
-        <p class="credit">
-        </p>
       </aside>
     </main>
 
@@ -46,10 +44,30 @@
       <div class="home-info">
         <h2 id="home-title" tabindex="-1"></h2>
         <p class="home-hint" id="edit-hint" hidden>Click the records you want to take off your shelf.</p>
-        <div class="home-actions" id="home-actions">
-          <button type="button" id="back-to-store">Back to the store</button>
-          <button type="button" class="ghost" id="edit-shelf">Edit shelf</button>
-        </div>
+        <!-- Menu: icons whose names slide out on hover or keyboard focus.
+             Magazine store, Misc store and Edit room aren't built yet, so they do nothing. -->
+        <nav class="home-actions icon-menu" id="home-actions" aria-label="Shelf menu">
+          <button type="button" class="icon-btn" id="record-store">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="0.6"/></svg>
+            <span class="label">Record store</span>
+          </button>
+          <button type="button" class="icon-btn" id="magazine-store">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h6a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H3z"/><path d="M21 5h-6a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h7z"/></svg>
+            <span class="label">Magazine store</span>
+          </button>
+          <button type="button" class="icon-btn" id="misc-store">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>
+            <span class="label">Misc store</span>
+          </button>
+          <button type="button" class="icon-btn" id="edit-shelf">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>
+            <span class="label">Edit shelf</span>
+          </button>
+          <button type="button" class="icon-btn" id="edit-room">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="13" height="5" rx="1"/><path d="M17 5.5h2.5v5H11v3"/><rect x="9.5" y="13.5" width="3" height="7" rx="1"/></svg>
+            <span class="label">Edit room</span>
+          </button>
+        </nav>
         <div class="home-actions" id="edit-actions" hidden>
           <button type="button" id="remove-selected" disabled>Remove</button>
           <button type="button" class="ghost" id="done-editing">Cancel</button>
@@ -57,7 +75,7 @@
       </div>
       <div class="room">
         <div class="shelf" id="shelf"></div>
-        <!-- The shelf in 3D (drawn by shelf3d.js); the list above stays for keyboards and screen readers -->
+        <!-- The shelf in 3D (drawn by shelf3d.js); the hidden list above is for keyboards and screen readers -->
         <canvas class="shelf3d" id="shelf3d" aria-hidden="true"></canvas>
       </div>
     </section>

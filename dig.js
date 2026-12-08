@@ -209,7 +209,7 @@ function saveCurrent() {
 function renderSaved(justAdded) {
     savedCountEl.textContent = saved.length ? "In your basket (" + saved.length + ")" : "In your basket";
     checkoutButton.disabled = !saved.length;
-    goHomeButton.hidden = !owned.length;
+    goHomeButton.hidden = false; // home is always there to go back to, even with an empty shelf
     goHomeButton.textContent = "Your shelf at home (" + owned.length + ")";
     savedEl.innerHTML = "";
     saved.forEach(function (record, i) {
