@@ -1,12 +1,5 @@
-// The book store: same layout as the record store (music.js), but it searches Google Books.
-//   Click a book (or Tab to it and press Enter) -> it goes in your basket
-//   Click it again                              -> it comes back out
-// Checking out puts the books on your shelf, after the CDs (shelf.js keeps them in layout.things).
-//
-// Google Books (https://developers.google.com/books) needs a key: the keyless quota is shared
-// by everyone and is usually used up ("429"). Get a free one at https://console.cloud.google.com
-// (enable "Books API", then Credentials -> Create API key) and paste it here.
-const GOOGLE_BOOKS_KEY = "";
+
+const GOOGLE_BOOKS_KEY = "AIzaSyBHgF0pgSmLN3D-Ru9lT7o4TP7HeI9iXOE";
 
 const bookSearchForm = document.getElementById("book-search-form");
 const bookSearchInput = document.getElementById("book-search-input");
