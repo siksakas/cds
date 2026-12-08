@@ -46,7 +46,7 @@
     <section class="home" id="home" aria-labelledby="home-title" hidden>
       <div class="home-info">
         <h2 id="home-title" tabindex="-1"></h2>
-        <p class="home-hint" id="edit-hint" hidden>Click CDs to pick them. Make them into a pile on the chosen shelf, or take them off.</p>
+        <p class="home-hint" id="edit-hint" hidden>Click CDs and things to pick them. Make the CDs into a pile on the chosen shelf, or take them off. To move a pile or a thing, drag it sideways, or pick it and use Move (or the ← → keys).</p>
         <!-- Menu: icons whose names slide out on hover or keyboard focus.
              Misc store and Edit room aren't built yet, so they do nothing. -->
         <nav class="home-actions icon-menu" id="home-actions" aria-label="Shelf menu">
@@ -77,11 +77,29 @@
             <button type="button" class="ghost" id="add-shelf">Add shelf</button>
             <button type="button" class="ghost" id="remove-shelf" hidden>Remove shelf</button>
           </div>
+          <p class="edit-label">Things</p>
+          <!-- One button for each kind of thing in THINGS (shelf.js makes them) -->
+          <div class="home-actions" id="thing-buttons"></div>
+          <!-- Shows while a magazine or a magazine pile is picked: the cover showing (on top) -->
+          <div id="cover-picker" hidden>
+            <p class="edit-label">Cover</p>
+            <div class="home-actions shelf-picker">
+              <button type="button" class="ghost step" id="prev-cover" aria-label="Previous cover">‹</button>
+              <span class="shelf-name" id="cover-name" aria-live="polite"></span>
+              <button type="button" class="ghost step" id="next-cover" aria-label="Next cover">›</button>
+            </div>
+          </div>
           <p class="edit-label">Make a pile of the picked CDs</p>
           <div class="home-actions">
             <button type="button" class="ghost" data-pile="upright" disabled>Upright</button>
             <button type="button" class="ghost" data-pile="leaning" disabled>Leaning</button>
             <button type="button" class="ghost" data-pile="stacked" disabled>Stacked</button>
+          </div>
+          <p class="edit-label">Move what's picked</p>
+          <div class="home-actions shelf-picker">
+            <button type="button" class="ghost step" id="move-left" aria-label="Move left" disabled>‹</button>
+            <span class="shelf-name">Move</span>
+            <button type="button" class="ghost step" id="move-right" aria-label="Move right" disabled>›</button>
           </div>
           <div class="home-actions">
             <button type="button" class="ghost" id="remove-selected" disabled>Remove</button>
