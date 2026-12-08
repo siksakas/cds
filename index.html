@@ -4,9 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>cd shelf</title>
-    <link rel="stylesheet" href="dig.css" />
+    <link rel="stylesheet" href="style.css" />
   </head>
   <body>
+    <!-- The page opens on the shelf. Marking that before the store is even drawn means the
+         store starts out already off-screen, instead of sliding away as the page loads.
+         (index.html#3 opens the store, so it's left alone.) -->
+    <script>if (!location.hash) document.body.classList.add("at-home");</script>
     <!-- container for rest of page -->
     <main class="dig">
 
@@ -55,18 +59,18 @@
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h6a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H3z"/><path d="M21 5h-6a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h7z"/></svg>
             <span class="label">Magazine store</span>
           </button>
-          <button type="button" class="icon-btn" id="misc-store">
+          <!-- <button type="button" class="icon-btn" id="misc-store">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>
             <span class="label">Misc store</span>
-          </button>
+          </button> -->
           <button type="button" class="icon-btn" id="edit-shelf">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>
             <span class="label">Edit shelf</span>
           </button>
-          <button type="button" class="icon-btn" id="edit-room">
+          <!-- <button type="button" class="icon-btn" id="edit-room">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="13" height="5" rx="1"/><path d="M17 5.5h2.5v5H11v3"/><rect x="9.5" y="13.5" width="3" height="7" rx="1"/></svg>
             <span class="label">Edit room</span>
-          </button>
+          </button> -->
         </nav>
         <div class="home-actions" id="edit-actions" hidden>
           <button type="button" id="remove-selected" disabled>Remove</button>
@@ -80,9 +84,8 @@
       </div>
     </section>
 
-    <script src="data.js"></script>
     <script src="api.js"></script>
-    <script src="dig.js"></script>
+    <script src="music.js"></script>
     <script src="shelf.js"></script>
     <script type="importmap">
       {

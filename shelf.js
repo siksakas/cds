@@ -1,6 +1,6 @@
-// Home: after checking out, the records from your basket go up on your own shelf,
-// spine-out, in a bright quiet room. shelf3d.js draws it; this file keeps track of
-// what's on it, plus a hidden list of buttons (one per record) for keyboards and screen readers.
+// Home: your shelf. After checking out, the records from your basket go up on it.
+// shelf3d.js draws the shelf in 3D. This file keeps track of what's on it, handles
+// editing, and keeps a hidden list of buttons (one per record) for keyboards and screen readers.
 
 const homeEl = document.getElementById("home");
 const shelfEl = document.getElementById("shelf");
@@ -10,102 +10,127 @@ const editHintEl = document.getElementById("edit-hint");
 const removeButton = document.getElementById("remove-selected");
 const editShelfButton = document.getElementById("edit-shelf");
 
-// Editing: click records to pick them, then take them all off the shelf at once
+// Editing: click records to pick them, then remove them all at once.
+// `picked` holds the positions (in `owned`) of the picked records. shelf3d.js reads both.
 let editing = false;
-let picked = new Set(); // indexes into `owned`
+let picked = [];
+
+// ---------- Moving between the store and home ----------
 
 function checkout() {
-    if (!saved.length) return;
-    const bought = saved.slice();
-
-    owned.push(...bought);
+    const bought = saved;
+    owned = owned.concat(bought);
     saved = [];
     localStorage.setItem("dig_owned", JSON.stringify(owned));
     localStorage.removeItem("dig_saved");
-    renderSaved();
-
+    renderSaved(false);
     goHome(bought);
 }
 
-function goHome(justBought = []) {
+// `justBought` records drop onto the shelf when you arrive
+function goHome(justBought) {
+    // The store slides away to the left (dig.css), uncovering the shelf underneath
     document.body.classList.add("at-home");
     homeEl.hidden = false;
+    homeEl.inert = false;
     setEditing(false);
-    renderShelf(justBought);
+    renderShelf(justBought || []);
     document.getElementById("home-title").focus();
 }
 
 function leaveHome() {
     setEditing(false);
+    // The store slides back in over the shelf. The shelf is made inert while it's
+    // covered, so Tab and screen readers skip it.
     document.body.classList.remove("at-home");
-    homeEl.hidden = true;
+    homeEl.inert = true;
     goHomeButton.focus();
 }
 
-function renderShelf(justBought) {
-    shelfEl.innerHTML = "";
-    editShelfButton.disabled = !owned.length; // nothing to edit on an empty shelf
-    // The 3D shelf (shelf3d.js) draws itself from this
-    document.dispatchEvent(new CustomEvent("shelf-change", { detail: { owned, justBought } }));
+// ---------- Drawing the shelf ----------
 
-    owned.forEach(function (record, i) {
+function renderShelf(justBought) {
+    editShelfButton.disabled = owned.length === 0; // nothing to edit on an empty shelf
+
+    // The hidden list of buttons
+    shelfEl.innerHTML = "";
+    for (let i = 0; i < owned.length; i++) {
         const button = document.createElement("button");
         button.type = "button";
         button.classList.add("shelf-record");
-        button.textContent = record.title + " by " + record.artist;
+        button.textContent = owned[i].title + " by " + owned[i].artist;
         button.setAttribute("aria-pressed", "false");
-        button.dataset.index = i;
+        button.addEventListener("click", function () {
+            if (editing) togglePick(i);
+        });
         shelfEl.appendChild(button);
-    });
+    }
+
+    // The 3D shelf. It loads after this file, so it might not be ready yet: if not,
+    // it draws itself when it's ready (see the end of shelf3d.js).
+    if (window.drawShelf3d) drawShelf3d(owned, justBought);
 }
 
-checkoutButton.addEventListener("click", checkout);
-document.getElementById("record-store").addEventListener("click", leaveHome);
-editShelfButton.addEventListener("click", function () { setEditing(true); });
-goHomeButton.addEventListener("click", function () { goHome(); });
+// ---------- Editing ----------
+
 function setEditing(on) {
     editing = on;
-    picked = new Set();
-    homeEl.classList.toggle("is-editing", on);
+    picked = [];
     homeActionsEl.hidden = on;
     editActionsEl.hidden = !on;
     editHintEl.hidden = !on;
     showPicked();
 }
 
-// Mark the picked records (the 3D shelf pulls them forward) and count them on the button
-function showPicked() {
-    for (const button of shelfEl.querySelectorAll(".shelf-record")) {
-        button.setAttribute("aria-pressed", String(picked.has(Number(button.dataset.index))));
+// Pick a record, or unpick it if it's already picked.
+// Called by the hidden buttons, and by shelf3d.js when you click a case.
+function togglePick(index) {
+    if (picked.includes(index)) {
+        picked = picked.filter(function (i) {
+            return i !== index;
+        });
+    } else {
+        picked.push(index);
     }
-    removeButton.disabled = !picked.size;
-    removeButton.textContent = picked.size ? "Remove " + picked.size : "Remove";
-    document.dispatchEvent(new CustomEvent("shelf-pick", { detail: { picked } }));
+    showPicked();
 }
 
-document.getElementById("done-editing").addEventListener("click", function () { setEditing(false); });
+// Mark the picked buttons, and count them on the Remove button.
+// (The 3D shelf slides picked cases forward by itself, from `picked`.)
+function showPicked() {
+    const buttons = shelfEl.querySelectorAll(".shelf-record");
+    for (let i = 0; i < buttons.length; i++) {
+        buttons[i].setAttribute("aria-pressed", picked.includes(i) ? "true" : "false");
+    }
+    removeButton.disabled = picked.length === 0;
+    removeButton.textContent = picked.length ? "Remove " + picked.length : "Remove";
+}
 
-// Clicking a record (on the 3D shelf, or its button in the hidden list) picks it
-shelfEl.addEventListener("click", function (event) {
-    const button = event.target.closest(".shelf-record");
-    if (!editing || !button) return;
-    const index = Number(button.dataset.index);
-    if (picked.has(index)) picked.delete(index);
-    else picked.add(index);
-    showPicked();
-});
-
-removeButton.addEventListener("click", function () {
-    owned = owned.filter(function (record, i) { return !picked.has(i); });
-    if (owned.length) localStorage.setItem("dig_owned", JSON.stringify(owned));
-    else localStorage.removeItem("dig_owned");
+function removePicked() {
+    owned = owned.filter(function (record, i) {
+        return !picked.includes(i);
+    });
+    localStorage.setItem("dig_owned", JSON.stringify(owned));
     setEditing(false);
     renderShelf([]);
-    renderSaved();
+    renderSaved(false); // the store's "Your shelf at home (N)" button
     document.getElementById("home-title").focus();
+}
+
+// ---------- Buttons ----------
+
+checkoutButton.addEventListener("click", checkout);
+goHomeButton.addEventListener("click", function () {
+    goHome([]);
 });
+document.getElementById("record-store").addEventListener("click", leaveHome);
+editShelfButton.addEventListener("click", function () {
+    setEditing(true);
+});
+document.getElementById("done-editing").addEventListener("click", function () {
+    setEditing(false);
+});
+removeButton.addEventListener("click", removePicked);
 
-renderSaved();
-
-// The shelf is the homepage: you start at home (index.html#3 still opens straight into the crate)
-if (!location.hash) goHome();
+// The shelf is the homepage (index.html#3 opens the store instead)
+if (!location.hash) goHome([]);
