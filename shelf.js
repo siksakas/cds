@@ -1,4 +1,4 @@
-// Home: your shelf. After checking out, the records from your basket go up on it.
+// Home: your shelf. After checking out, the records (or books) from your basket go up on it.
 // shelf3d.js draws the shelf in 3D. This file keeps track of what's on it, handles
 // editing, and keeps a hidden list of buttons (one per record) for keyboards and screen readers.
 
@@ -10,8 +10,13 @@ const editHintEl = document.getElementById("edit-hint");
 const removeButton = document.getElementById("remove-selected");
 const editShelfButton = document.getElementById("edit-shelf");
 
-// Editing: click records to pick them, then remove them all at once.
-// `picked` holds the positions (in `owned`) of the picked records. shelf3d.js reads both.
+// Everything on the shelf: your records, then your books (book.js keeps those)
+function shelfItems() {
+    return owned.concat(booksOwned);
+}
+
+// Editing: click records or books to pick them, then remove them all at once.
+// `picked` holds the positions (in shelfItems()) of the picked ones. shelf3d.js reads both.
 let editing = false;
 let picked = [];
 
@@ -50,15 +55,16 @@ function leaveHome() {
 // ---------- Drawing the shelf ----------
 
 function renderShelf(justBought) {
-    editShelfButton.disabled = owned.length === 0; // nothing to edit on an empty shelf
+    const items = shelfItems();
+    editShelfButton.disabled = items.length === 0; // nothing to edit on an empty shelf
 
     // The hidden list of buttons
     shelfEl.innerHTML = "";
-    for (let i = 0; i < owned.length; i++) {
+    for (let i = 0; i < items.length; i++) {
         const button = document.createElement("button");
         button.type = "button";
         button.classList.add("shelf-record");
-        button.textContent = owned[i].title + " by " + owned[i].artist;
+        button.textContent = items[i].title + " by " + (items[i].artist || items[i].author);
         button.setAttribute("aria-pressed", "false");
         button.addEventListener("click", function () {
             if (editing) togglePick(i);
@@ -68,7 +74,7 @@ function renderShelf(justBought) {
 
     // The 3D shelf. It loads after this file, so it might not be ready yet: if not,
     // it draws itself when it's ready (see the end of shelf3d.js).
-    if (window.drawShelf3d) drawShelf3d(owned, justBought);
+    if (window.drawShelf3d) drawShelf3d(items, justBought);
 }
 
 // ---------- Editing ----------
@@ -107,13 +113,20 @@ function showPicked() {
 }
 
 function removePicked() {
+    // Records come first in shelfItems(), so a book's position is after all the records
+    const recordCount = owned.length;
     owned = owned.filter(function (record, i) {
         return !picked.includes(i);
     });
+    booksOwned = booksOwned.filter(function (book, i) {
+        return !picked.includes(recordCount + i);
+    });
     localStorage.setItem("dig_owned", JSON.stringify(owned));
+    localStorage.setItem("dig_books_owned", JSON.stringify(booksOwned));
     setEditing(false);
     renderShelf([]);
     renderSaved(false); // the store's "Your shelf at home (N)" button
+    renderBookSaved(false); // and the book store's "Your books at home (N)"
     document.getElementById("home-title").focus();
 }
 

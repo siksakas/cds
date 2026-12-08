@@ -19,124 +19,152 @@ body {
     background: #0b0a0c;
     transition: transform 0.6s ease-in-out;
     display: grid;
-    grid-template-columns: auto 300px;
+    grid-template-columns: minmax(0, 860px) 300px;
     gap: 40px;
-    align-items: center;
+    align-items: start; /* both sides start at the top, so "In your basket" lines up with the search */
     justify-content: center;
     padding: 40px;
 }
 
-/* ---------- The bin ---------- */
+/* ---------- Search (the left side) ---------- */
 
-/* Stage the records stand on. The camera sits above (perspective-origin
-   above the top edge), so records further back show their top edges.
-   The bottom fades to black, so you never see where the records end. */
-.bin {
-    position: relative;
-    width: 900px;
-    height: 860px;
-    perspective: 1500px;
-    perspective-origin: 50% -70%;
-    /* fade to black towards the bottom (this also crops anything outside the box) */
-    mask-image: linear-gradient(180deg, #000 0%, #000 60%, transparent 76%);
-    /* grab anywhere to flip or pull a record out */
-    cursor: grab;
-    touch-action: none;
-    user-select: none;
+.search {
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - 80px);
 }
 
-/* 3D space the records live in. Its bottom edge is the floor of the bin. */
-.records {
-    position: absolute;
-    left: 50%;
-    bottom: 190px;
-    width: 600px;
-    height: 600px;
-    margin-left: -300px;
-    transform-style: preserve-3d;
-    /* the records lean back behind this flat box, so let clicks pass through it to them */
-    pointer-events: none;
-}
-
-/* Each record pivots on its bottom edge, like tipping it forward in a bin */
-.record {
-    pointer-events: auto;
-    position: absolute;
-    inset: 0;
-    transform-origin: 50% 100%;
-    transform-style: preserve-3d;
-    transition: transform 0.45s cubic-bezier(0.2, 0.7, 0.2, 1), opacity 0.3s;
-}
-
-.bin.dragging {
-    cursor: grabbing;
-}
-
-/* Follow the hand directly while dragging, no easing lag */
-.bin.dragging .record {
-    transition: none;
-}
-
-.record-face {
-    position: absolute;
-    inset: 0;
-    backface-visibility: hidden;
-    border-radius: 2px;
-    /* sleeve thickness + contact shadow */
-    box-shadow:
-        0 0 0 1px rgba(0, 0, 0, 0.55),
-        0 -2px 10px rgba(0, 0, 0, 0.55);
-}
-
-.record-front img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
+.search-label {
     display: block;
-    border-radius: 2px;
+    margin-bottom: 10px;
+    font-size: 12px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: #c9c9cf;
 }
 
-/* Soft light falling from above, so the sleeve reads as card, not a flat image */
-.record-front::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: 2px;
-    background:
-        linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0) 35%),
-        linear-gradient(0deg, rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0) 40%);
+.search-row {
+    display: flex;
+    gap: 8px;
 }
 
-/* Back of the sleeve: the cover darkened and blurred, like a printed back */
-.record-back {
-    transform: rotateY(180deg);
-    overflow: hidden;
-    background: #18161a;
+.search-row input {
+    flex: 1;
+    padding: 10px 14px;
+    font-size: 16px;
+    color: #f2f2f2;
+    background: #17161a;
+    border: 1px solid #2c2c33;
 }
 
-.record-back img {
+.search-row input:focus-visible {
+    outline: 2px solid #d8b25a;
+    outline-offset: 2px;
+}
+
+.search-status {
+    margin: 14px 0;
+    font-size: 13px;
+    color: #8a8a94;
+}
+
+/* A grid of album covers that scrolls on its own */
+.results {
+    flex: 1;
+    overflow-y: auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    align-content: start;
+    gap: 24px 20px;
+    padding: 4px 6px 4px 0;
+}
+
+/* Each album is a button: its cover, then its title and artist */
+.result {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 0;
+    background: none;
+    color: #f2f2f2;
+    text-align: left;
+}
+
+.result:hover {
+    background: none;
+}
+
+.result img {
     width: 100%;
-    height: 100%;
+    aspect-ratio: 1;
     object-fit: cover;
-    filter: blur(6px) brightness(0.35) saturate(0.6);
-    transform: scale(1.1);
+    margin-bottom: 6px;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.6);
+    transition: transform 0.2s ease;
+}
+
+/* Pointing at a cover lifts it a little */
+.result:hover img,
+.result:focus-visible img {
+    transform: translateY(-4px);
+}
+
+.result-title,
+.result-artist {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.result-title {
+    font-size: 14px;
+}
+
+.result-artist {
+    font-size: 13px;
+    color: #8a8a94;
+}
+
+/* Already in your basket or on your shelf: faded, and it doesn't lift */
+.result[aria-disabled="true"] {
+    cursor: default;
+}
+
+.result[aria-disabled="true"] img {
+    opacity: 0.35;
+    transform: none;
+}
+
+/* In your basket: faded too, but still clickable, to take it back out */
+.result[aria-pressed="true"] img {
+    opacity: 0.5;
+}
+
+.result-where {
+    font-size: 11px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: #d8b25a;
+}
+
+/* On small screens the basket goes under the search */
+@media (max-width: 760px) {
+    .dig {
+        grid-template-columns: 1fr;
+        overflow-y: auto;
+        align-items: start;
+    }
+
+    .search {
+        height: 70vh;
+    }
 }
 
 /* ---------- Info panel ---------- */
 
-.dig-info h1 {
-    font-size: 28px;
-    font-weight: normal;
-    margin: 6px 0 8px;
-}
-
 .dig-info p {
     margin: 0 0 4px;
     color: #c9c9cf;
-}
-
-.dig-info .dig-year {
-    color: #8a8a94;
 }
 
 button {
@@ -153,18 +181,24 @@ button:hover {
 }
 
 
-/* ---------- Saved pile ---------- */
+/* ---------- The basket (the right side) ---------- */
+
+/* The basket sits inside a thin white outline, with another line under its heading */
+.dig-info {
+    padding: 22px;
+    border: 1px solid rgba(255, 255, 255, 0.3);
+}
 
 .saved-head {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    margin-top: 36px;
-    padding-top: 16px;
-    border-top: 1px solid #26262b;
+    padding-bottom: 14px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.3);
 }
 
 .dig-info .saved-title {
+    margin: 0;
     font-size: 12px;
     letter-spacing: 2px;
     text-transform: uppercase;
@@ -183,40 +217,82 @@ button:hover {
     color: #f2f2f2;
 }
 
+/* The list of albums, which scrolls once it gets long */
 .saved {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 8px;
-    margin-top: 12px;
-    max-height: 300px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 16px;
+    max-height: 50vh;
     overflow-y: auto;
 }
 
-.saved-item {
-    padding: 0;
-    background: none;
-    aspect-ratio: 1;
-    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.6);
+.dig-info .saved-empty {
+    margin: 4px 0;
+    font-size: 13px;
+    line-height: 1.5;
+    color: #77777f;
 }
 
-.saved-item:hover {
-    background: none;
-    transform: translateY(-2px);
+/* One album: cover, then title and artist, then × */
+.saved-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
 }
 
 .saved-item img {
-    width: 100%;
-    height: 100%;
+    flex: none;
+    width: 52px;
+    height: 52px;
     object-fit: cover;
-    display: block;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.6);
 }
 
+.saved-text {
+    flex: 1;
+    min-width: 0; /* lets long titles shrink and get a "…" instead of pushing the × away */
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.saved-item-title,
+.saved-item-artist {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.saved-item-title {
+    font-size: 14px;
+}
+
+.saved-item-artist {
+    font-size: 12px;
+    color: #8a8a94;
+}
+
+.saved-remove {
+    flex: none;
+    padding: 4px 8px;
+    background: none;
+    color: #77777f;
+    font-size: 18px;
+}
+
+.saved-remove:hover {
+    background: none;
+    color: #f2f2f2;
+}
+
+/* A newly added album slides in from the left, from where you clicked it */
 .saved-item.just-added {
     animation: drop-in 0.4s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
 @keyframes drop-in {
-    from { transform: translateX(-60px) scale(1.3); opacity: 0; }
+    from { transform: translateX(-60px); opacity: 0; }
 }
 
 @keyframes fade-in {
@@ -245,7 +321,7 @@ button[hidden] {
 
 .checkout {
     width: 100%;
-    margin-top: 14px;
+    margin-top: 20px;
 }
 
 .checkout:disabled {
@@ -292,7 +368,26 @@ button[hidden] {
 .at-home .dig {
     transform: translateX(-100%);
     visibility: hidden;
-    transition: transform 0.6s ease-in-out, visibility 0s 0.6s;
+    transition: transform 0.3s ease-in-out, visibility 0s 0.3s;
+}
+
+/* Two stores share the same spot: only the one you opened shows. The other waits
+   off-screen to the left, so it slides in from there next time. */
+body:not(.books-open) .dig.books,
+body.books-open .dig.records {
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: none;
+}
+
+/* Book covers are tall, not square */
+.books .result img {
+    aspect-ratio: 2 / 3;
+}
+
+.books .saved-item img {
+    width: 40px;
+    height: 60px;
 }
 
 /* The text floats over the 3D room, on the left. Only its buttons catch the pointer,

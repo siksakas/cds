@@ -12,28 +12,27 @@
          (index.html#3 opens the store, so it's left alone.) -->
     <script>if (!location.hash) document.body.classList.add("at-home");</script>
     <!-- container for rest of page -->
-    <main class="dig">
+    <main class="dig records">
 
-      <!-- left side of page -->
-      <div class="stage">
-        <!-- The bin: records standing in 3D, fading into the dark at the bottom -->
-        <div class="bin" id="bin">
-          <div class="records" id="records"></div>
-        </div>
-      </div>
+      <!-- left side of page: search the record store -->
+      <section class="search" aria-label="Search the record store">
+        <form class="search-form" id="search-form" role="search">
+          <label class="search-label" for="search-input">Search for an album</label>
+          <div class="search-row">
+            <input type="search" id="search-input" placeholder="Artist or album" autocomplete="off" />
+            <button type="submit">Search</button>
+          </div>
+        </form>
+        <p class="search-status" id="search-status" aria-live="polite"></p>
+        <!-- One button per album (built by music.js) -->
+        <div class="results" id="results"></div>
+      </section>
 
       <!-- right side of page -->
       <aside class="dig-info">
 
-        <div aria-live="polite">
-          <h1 id="dig-title"></h1>
-          <p id="dig-artist"></p>
-          <p class="dig-year" id="dig-year"></p>
-        </div>
-
-
         <div class="saved-head">
-          <p class="saved-title" id="saved-count">In your basket</p>
+          <p class="saved-title">Basket</p>
           <button type="button" class="clear-saved" id="clear-saved">Clear</button>
         </div>
         <div class="saved" id="saved"></div>
@@ -43,21 +42,46 @@
       </aside>
     </main>
 
+    <!-- The book store: same layout as the record store (built by book.js) -->
+    <main class="dig books" id="book-shop">
+      <section class="search" aria-label="Search the book store">
+        <form class="search-form" id="book-search-form" role="search">
+          <label class="search-label" for="book-search-input">Search for a book</label>
+          <div class="search-row">
+            <input type="search" id="book-search-input" placeholder="Title or author" autocomplete="off" />
+            <button type="submit">Search</button>
+          </div>
+        </form>
+        <p class="search-status" id="book-search-status" aria-live="polite"></p>
+        <div class="results" id="book-results"></div>
+      </section>
+
+      <aside class="dig-info">
+        <div class="saved-head">
+          <p class="saved-title">Basket</p>
+          <button type="button" class="clear-saved" id="book-clear-saved">Clear</button>
+        </div>
+        <div class="saved" id="book-saved"></div>
+        <button type="button" class="checkout" id="book-checkout" disabled>Check out</button>
+        <button type="button" class="ghost go-home" id="book-go-home" hidden></button>
+      </aside>
+    </main>
+
     <!-- Home: after checking out, your records go up on your own shelf (built by shelf.js) -->
     <section class="home" id="home" aria-labelledby="home-title" hidden>
       <div class="home-info">
         <h2 id="home-title" tabindex="-1"></h2>
         <p class="home-hint" id="edit-hint" hidden>Click the records you want to take off your shelf.</p>
         <!-- Menu: icons whose names slide out on hover or keyboard focus.
-             Magazine store, Misc store and Edit room aren't built yet, so they do nothing. -->
+             Misc store and Edit room aren't built yet, so they do nothing. -->
         <nav class="home-actions icon-menu" id="home-actions" aria-label="Shelf menu">
           <button type="button" class="icon-btn" id="record-store">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="0.6"/></svg>
             <span class="label">Record store</span>
           </button>
-          <button type="button" class="icon-btn" id="magazine-store">
+          <button type="button" class="icon-btn" id="book-store">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h6a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H3z"/><path d="M21 5h-6a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h7z"/></svg>
-            <span class="label">Magazine store</span>
+            <span class="label">Book store</span>
           </button>
           <!-- <button type="button" class="icon-btn" id="misc-store">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>
@@ -86,6 +110,7 @@
 
     <script src="api.js"></script>
     <script src="music.js"></script>
+    <script src="book.js"></script>
     <script src="shelf.js"></script>
     <script type="importmap">
       {

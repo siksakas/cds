@@ -61,6 +61,23 @@ async function getTracks(albumId) {
         return { title: song.trackName, preview: song.previewUrl };
     });
 }
+
+// Search iTunes for albums. Returns up to 24 records in the same shape as `cds` below,
+// plus the album's id and genre.
+async function searchAlbums(term) {
+    const albums = await askItunes("https://itunes.apple.com/search?country=US&entity=album&limit=24&term=" + encodeURIComponent(term));
+    return albums.map(function (album) {
+        return {
+            id: album.collectionId,
+            title: album.collectionName,
+            artist: album.artistName,
+            year: Number(album.releaseDate.slice(0, 4)), // "2022-05-13T07:00:00Z" -> 2022
+            genre: album.primaryGenreName,
+            cover: album.artworkUrl100.replace("100x100bb", "600x600bb"),
+        };
+    });
+}
+
 // hardcoded cd arr
 const cds = [
     {
