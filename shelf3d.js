@@ -8,6 +8,8 @@
 // The look follows tinycd (https://www.tinycd.app/).
 // Lighting: "St Fagans Interior" HDRI by Poly Haven (https://polyhaven.com/a/st_fagans_interior), CC0.
 // "Discman D150" model by mittelwerk (https://sketchfab.com/3d-models/discman-d150-6914d1e81eeb4377b61af0e5321ede5b), CC-BY-4.0.
+// "Digital Camera" model by xxseany (https://sketchfab.com/3d-models/digital-camera-1fc28e2367594229a9f1f2e586a8cff3), CC-BY-4.0.
+// "Werlisa PX2310" model by eyesCloud3D (https://sketchfab.com/3d-models/werlisa-px2310-f57eb07d05c4435393a2039c882e6f31), CC-BY-4.0.
 
 import * as THREE from "three";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
@@ -324,21 +326,225 @@ function makeShelf(length) {
     return shelf;
 }
 
+// ---------- Building a book ----------
+
+// Books come in different sizes. Each book's size is worked out from its id, so the same
+// book is always the same size: thick or thin, tall or short.
+function bookSize(book) {
+    let n = 0;
+    for (const ch of String(book.id)) n = (n * 31 + ch.charCodeAt(0)) % 100000;
+    return {
+        w: 1.8 + (n % 17) / 10,          // 1.8 to 3.4 cm thick
+        h: 18.5 + ((n >> 3) % 23) / 10,  // 18.5 to 20.7 cm tall
+        d: 13 + ((n >> 6) % 15) / 10,    // 13 to 14.4 cm deep
+        hue: n % 360,
+    };
+}
+
+const pagesMaterial = new THREE.MeshStandardMaterial({ color: 0xefe7d4, roughness: 0.95 });
+
+// Each book's cover picture, loaded once. Google's pictures can't be painted in 3D straight
+// from Google, so they come through the image proxy in book.js (corsCover).
+// Resolves to an Image, or null if there's no cover.
+const bookCovers = {};
+function loadBookCover(book) {
+    if (!bookCovers[book.id]) {
+        bookCovers[book.id] = new Promise(function (resolve) {
+            if (!book.cover) return resolve(null);
+            const img = new Image();
+            img.crossOrigin = "anonymous";
+            img.onload = function () {
+                resolve(img.width > 10 ? img : null);
+            };
+            img.onerror = function () {
+                resolve(null);
+            };
+            img.src = corsCover(book.cover);
+        });
+    }
+    return bookCovers[book.id];
+}
+
+// A canvas that becomes a picture on the book. `draw(ctx, cover)` paints it, first with no
+// cover (a plain cloth colour), then again once the cover has loaded.
+function bookSurface(book, width, height, draw) {
+    const c = document.createElement("canvas");
+    c.width = width;
+    c.height = height;
+    const ctx = c.getContext("2d");
+    const picture = new THREE.CanvasTexture(c);
+    function paint(cover) {
+        draw(ctx, cover);
+        picture.needsUpdate = true;
+    }
+    paint(null);
+    loadBookCover(book).then(function (cover) {
+        if (cover) paint(cover);
+    });
+    return paper(picture);
+}
+
+function clothColour(book, light) {
+    return "hsl(" + bookSize(book).hue + ", 28%, " + light + "%)";
+}
+
+// The front: the cover picture, or the title and author printed on cloth
+function bookFrontMaterial(book) {
+    return bookSurface(book, 512, 740, function (ctx, cover) {
+        const w = ctx.canvas.width, h = ctx.canvas.height;
+        if (cover) {
+            ctx.drawImage(cover, 0, 0, w, h);
+            return;
+        }
+        ctx.fillStyle = clothColour(book, 30);
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        ctx.font = "bold 46px " + FONT;
+        // The title, wrapped onto up to 4 lines
+        const words = book.title.split(" ");
+        let line = "", y = 150, lines = 0;
+        for (const word of words) {
+            const next = line ? line + " " + word : word;
+            if (ctx.measureText(next).width > w - 90 && line) {
+                ctx.fillText(line, w / 2, y);
+                y += 58;
+                line = word;
+                if (++lines === 3) break;
+            } else {
+                line = next;
+            }
+        }
+        if (lines < 4) ctx.fillText(fit(ctx, line, w - 90), w / 2, y);
+        ctx.font = "30px " + FONT;
+        ctx.fillText(fit(ctx, book.author, w - 90), w / 2, h - 120);
+    });
+}
+
+// The spine: a strip from the cover (or plain cloth), with the title and author down it
+function bookSpineMaterial(book, size) {
+    const width = Math.round(96 * size.w / CASE_W * 0.55);
+    return bookSurface(book, width, 1280, function (ctx, cover) {
+        const w = ctx.canvas.width, h = ctx.canvas.height;
+        ctx.fillStyle = clothColour(book, 26);
+        ctx.fillRect(0, 0, w, h);
+        if (cover) {
+            const strip = cover.width * 0.06;
+            ctx.drawImage(cover, 0, 0, strip, cover.height, 0, 0, w, h);
+            ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+            ctx.fillRect(0, 0, w, h);
+        }
+        ctx.save();
+        ctx.translate(w / 2, 80);
+        ctx.rotate(Math.PI / 2);
+        ctx.fillStyle = "#fff";
+        ctx.textBaseline = "middle";
+        ctx.font = "bold " + Math.min(54, w * 0.42) + "px " + FONT;
+        const title = fit(ctx, book.title, 760);
+        ctx.fillText(title, 0, 0);
+        const titleWidth = ctx.measureText(title).width + 40;
+        ctx.font = Math.min(42, w * 0.32) + "px " + FONT;
+        ctx.globalAlpha = 0.8;
+        ctx.fillText(fit(ctx, book.author, h - 160 - titleWidth), titleWidth, 0);
+        ctx.restore();
+    });
+}
+
+// The back: the cover's colour, darkened, with the title and author
+function bookBackMaterial(book) {
+    return bookSurface(book, 512, 740, function (ctx, cover) {
+        const w = ctx.canvas.width, h = ctx.canvas.height;
+        let colour = clothColour(book, 24);
+        if (cover) {
+            const tiny = document.createElement("canvas");
+            tiny.width = tiny.height = 1;
+            const t = tiny.getContext("2d");
+            t.drawImage(cover, 0, 0, 1, 1);
+            const px = t.getImageData(0, 0, 1, 1).data;
+            colour = "rgb(" + px[0] * 0.45 + ", " + px[1] * 0.45 + ", " + px[2] * 0.45 + ")";
+        }
+        ctx.fillStyle = colour;
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        ctx.font = "bold 34px " + FONT;
+        ctx.fillText(fit(ctx, book.title, w - 90), w / 2, 90);
+        ctx.font = "24px " + FONT;
+        ctx.fillText(fit(ctx, book.author, w - 90), w / 2, 140);
+        if (book.year) ctx.fillText(String(book.year), w / 2, h - 90);
+    });
+}
+
+// A hardback: a block of cream pages inside a slightly bigger cover (front, back and spine
+// boards). Like a case, it stands with its spine facing you (+z) and its front facing right (+x).
+const BOARD = 0.18; // thickness of the cover boards
+function makeBook(book) {
+    const size = bookSize(book);
+    const group = new THREE.Group();
+    const middle = size.h / 2;
+    const edge = new THREE.MeshStandardMaterial({ color: clothColour(book, 22), roughness: 0.8 });
+
+    // A box has 6 faces: right, left, top, bottom, front (+z), back (-z)
+    const frontBoard = new THREE.Mesh(
+        new THREE.BoxGeometry(BOARD, size.h, size.d),
+        [bookFrontMaterial(book), edge, edge, edge, edge, edge]
+    );
+    frontBoard.position.set(size.w / 2 - BOARD / 2, middle, 0);
+
+    const backBoard = new THREE.Mesh(
+        new THREE.BoxGeometry(BOARD, size.h, size.d),
+        [edge, bookBackMaterial(book), edge, edge, edge, edge]
+    );
+    backBoard.position.set(-size.w / 2 + BOARD / 2, middle, 0);
+
+    const spine = new THREE.Mesh(
+        new THREE.BoxGeometry(size.w, size.h, BOARD),
+        [edge, edge, edge, edge, bookSpineMaterial(book, size), edge]
+    );
+    spine.position.set(0, middle, size.d / 2 - BOARD / 2);
+
+    // The pages sit a little inside the cover on the top, bottom and open side
+    const pages = new THREE.Mesh(
+        new THREE.BoxGeometry(size.w - BOARD * 2, size.h - 0.5, size.d - BOARD - 0.3),
+        pagesMaterial
+    );
+    pages.position.set(0, middle, -BOARD / 2 - 0.15);
+
+    for (const part of [frontBoard, backBoard, spine, pages]) {
+        part.castShadow = true;
+        part.receiveShadow = true;
+    }
+    group.add(frontBoard, backBoard, spine, pages);
+    group.userData.width = size.w;
+    group.userData.depth = size.d;
+    return group;
+}
+
 // ---------- Things you can put on a shelf (THINGS in shelf.js) ----------
 
 // The models load in the background. Until one is ready, the shelf is drawn without it;
 // once it's ready, the shelf is drawn again.
-const models = {}; // each kind's model, by its kind, once it has loaded
+const models = {}; // each model, by its file, once it has loaded
 
+// Every model file to load, with how wide it is (a magazine or pile has none: it's made
+// from cover pictures instead)
+const modelFiles = [];
 for (const kind of THINGS) {
-    if (!kind.model) continue; // a magazine or pile: made from cover pictures instead
-    new GLTFLoader().load(kind.model, function (gltf) {
+    if (kind.model) modelFiles.push({ file: kind.model, size: kind.size, turn: kind.turn || 0 });
+    for (const m of kind.models || []) modelFiles.push({ file: m.file, size: m.size || kind.size, turn: m.turn || 0 });
+}
+
+for (const { file, size: realSize, turn } of modelFiles) {
+    new GLTFLoader().load(file, function (gltf) {
         const model = gltf.scene;
+        model.rotation.y = turn;
 
         // Shrink it to real size: a model's own units are usually much bigger than our centimetres
         let box = new THREE.Box3().setFromObject(model);
         const size = box.getSize(new THREE.Vector3());
-        model.scale.setScalar(kind.size / Math.max(size.x, size.z));
+        model.scale.setScalar(realSize / Math.max(size.x, size.z));
 
         // Move it so it sits on y = 0, centred on its spot
         box = new THREE.Box3().setFromObject(model);
@@ -354,7 +560,7 @@ for (const kind of THINGS) {
             }
         });
 
-        models[kind.kind] = model;
+        models[file] = model;
         if (document.body.classList.contains("at-home")) drawShelf3d(shelfItems(), []);
     });
 }
@@ -371,7 +577,7 @@ const pagesWhite = new THREE.MeshStandardMaterial({ color: 0xf2f0ea, roughness: 
 const coverMaterials = {};
 function magazineCover(n) {
     const file = MAGAZINES[n].cover;
-    if (!coverMaterials[file]) coverMaterials[file] = paper(textureLoader.load(file));
+    if (!coverMaterials[file]) coverMaterials[file] = paper(textureLoader.load(corsCover(file)));
     return coverMaterials[file];
 }
 
@@ -394,9 +600,10 @@ function makeMagazine(n) {
 
 // A pile of all your magazines lying flat, sideways, against the lip, with cover number
 // `top` on top and the others under it
+const PILE_MOST = 10; // the most magazines in a pile, so lots of covers don't make a tower
 function makeMagazinePile(top) {
     const order = []; // bottom to top
-    for (let n = 0; n < MAGAZINES.length; n++) {
+    for (let n = 0; n < MAGAZINES.length && order.length < PILE_MOST - 1; n++) {
         if (n !== top) order.push(n);
     }
     order.push(top);
@@ -423,6 +630,7 @@ function makeMagazinePile(top) {
 // rest) or "stacked" (lying flat, one on top of the other).
 
 const PILE_GAP = 2.5;           // space between piles on a shelf
+const SPARE_ROOM = 1;           // the shelf is this many times as long as what's on it (plus its ends)
 const LEAN = 0.3;               // how far a leaning case tips over (radians, about 17°)
 const THING_GAP = 0.5;          // space between the CDs and a thing next to them
 const STACK_GAP = 0.02;         // a hair between stacked cases, so they don't flicker into each other
@@ -486,16 +694,26 @@ function drawShelf3d(items, justBought) {
     const byKey = {};
     for (let i = 0; i < items.length; i++) byKey[recordKey(items[i])] = i;
 
-    // The shelf grows with your longest shelf. The cases fill about its left third.
-    let longest = 0;
-    for (const shelf of layout.shelves) {
+    // The shelf grows with your fullest shelf: just long enough for everything on it side by
+    // side. Anything moved past the end is kept on the shelf (see placePiles and the things).
+    let fullest = 0;
+    layout.shelves.forEach(function (shelf, row) {
         let x = 0;
-        for (const pile of shelf.piles) x += pileWidth(pile.style, pile.records.length) + PILE_GAP;
-        longest = Math.max(longest, x);
-    }
+        for (const pile of shelf.piles) {
+            const width = pileWidth(pile.style, pile.records.length);
+            x += width + PILE_GAP;
+        }
+        for (const thing of layout.things) {
+            if (thing.shelf !== row) continue;
+            x += kindOf(thing).size + PILE_GAP;
+        }
+        fullest = Math.max(fullest, x);
+    });
     const rows = layout.shelves.length;
-    let length = Math.max(40, longest * 2.2 + 8);
-    for (const thing of layout.things) length += kindOf(thing).size + 4; // room for the things too
+    // You can set it in the edit menu (layout.width), even shorter than what's on it
+    const needed = Math.max(28, fullest * SPARE_ROOM + 8);
+    const length = typeof layout.width === "number" ? layout.width : needed;
+    window.shelfSize = { length: length, needed: needed }; // so shelf.js can show and step the width
     const firstX = -length / 2 + 4; // where the first pile starts
     const lastX = length / 2 - 4;   // piles and things you move stay between firstX and this
     const backZ = -SHELF_D / 2 + LIP_D + 0.4; // everything is pushed back against the lip
@@ -614,9 +832,16 @@ function drawShelf3d(items, justBought) {
         } else if (thing.kind === "pile") {
             holder.add(makeMagazinePile(thing.cover));
             z = 0;
+        } else if (thing.kind === "book") {
+            // Standing spine out, like a case, pushed back against the lip
+            const book = makeBook(thing.book);
+            z = backZ + book.userData.depth / 2;
+            holder.add(book);
+            if (row === 0) tallest = Math.max(tallest, bookSize(thing.book).h);
         } else {
-            if (!models[thing.kind]) return; // not loaded yet
-            holder.add(models[thing.kind]);
+            const model = models[modelFile(thing)];
+            if (!model) return; // not loaded yet
+            holder.add(model.clone()); // a copy, so there can be more than one of it
             holder.rotation.y = -0.25; // turned a little, as if put down by hand
         }
         // Measure how far it really reaches left and right (with its turn, and things like an

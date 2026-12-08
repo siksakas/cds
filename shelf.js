@@ -6,7 +6,6 @@ const homeEl = document.getElementById("home");
 const shelfEl = document.getElementById("shelf");
 const homeActionsEl = document.getElementById("home-actions");
 const editActionsEl = document.getElementById("edit-actions");
-const editHintEl = document.getElementById("edit-hint");
 const removeButton = document.getElementById("remove-selected");
 const editShelfButton = document.getElementById("edit-shelf");
 const shelfNameEl = document.getElementById("shelf-name");
@@ -14,12 +13,19 @@ const prevShelfButton = document.getElementById("prev-shelf");
 const nextShelfButton = document.getElementById("next-shelf");
 const removeShelfButton = document.getElementById("remove-shelf");
 const pileButtons = document.querySelectorAll("[data-pile]");
-const moveLeftButton = document.getElementById("move-left");
-const moveRightButton = document.getElementById("move-right");
 const MOVE_STEP = 3; // cm a pile moves for each click or arrow key
 const thingButtonsEl = document.getElementById("thing-buttons");
 const coverPickerEl = document.getElementById("cover-picker");
-const coverNameEl = document.getElementById("cover-name");
+const coverListEl = document.getElementById("cover-list");
+const coverLabelEl = document.getElementById("cover-label");
+const coverSearchForm = document.getElementById("cover-search");
+const coverSearchInput = document.getElementById("cover-search-input");
+const coverStatusEl = document.getElementById("cover-status");
+const coverResultsEl = document.getElementById("cover-results");
+const widthNameEl = document.getElementById("width-name");
+const narrowerButton = document.getElementById("narrower");
+const autoWidthButton = document.getElementById("auto-width");
+const WIDTH_STEP = 5; // cm the shelves grow or shrink for each click
 
 // Everything on the shelf: your records
 function shelfItems() {
@@ -31,13 +37,35 @@ function shelfItems() {
 //   label: what the buttons call it
 //   size:  how wide it is on the shelf, in centimetres
 //   model: (optional) a 3D model, a .glb file in models/, shrunk to `size`
+//   models: (optional, instead of model) several 3D models to switch between, each with a
+//          title and a file (and its own size, if it differs). The picker shows while it's picked.
+//   turn:  (optional, on a model) how far to spin it round, in radians, if it faces the wrong way
 //   one:   (optional) true if there's only one of it: its button moves it instead of adding another
+//   bought: (optional) true if it comes from a store, so it gets no "Add" button
 // "magazine" and "pile" have no model: shelf3d.js makes them from the MAGAZINES covers.
+// "book" has none either: shelf3d.js makes it from the book's cover (thing.book, from book.js).
 const THINGS = [
+    { kind: "book", label: "book", size: 3, bought: true },
     { kind: "discman", label: "discman", model: "models/discman.glb", size: 22, one: true },
     { kind: "magazine", label: "magazine", size: 17.5 },
     { kind: "pile", label: "magazine pile", size: 23.5 },
+    {
+        kind: "digicam", label: "digicam", size: 11,
+        models: [
+            // Turned so the lens faces you: the Nikon is made facing backwards, and the
+            // Werlisa facing back and to the right, at an angle
+            { title: "Digital camera", file: "models/digital_camera.glb", turn: Math.PI },
+            { title: "Werlisa PX2310", file: "models/werlisa_px2310.glb", size: 12, turn: -Math.PI * 0.75 },
+        ],
+    },
 ];
+
+// The 3D model file a thing on the shelf shows, or null for a magazine or pile
+function modelFile(thing) {
+    const kind = kindOf(thing);
+    if (kind.models) return kind.models[thing.variant || 0].file;
+    return kind.model || null;
+}
 
 // Your magazines. A magazine on the shelf shows one of these covers, and a pile has all
 // of them, with one on top. To add one, put a picture of its cover in imgs/ and add it here.
@@ -48,6 +76,36 @@ const MAGAZINES = [
     { title: "Popeye, June 2024", cover: "imgs/popeye-2024-06.webp" },
     { title: "Brutus, March 2002", cover: "imgs/brutus-2002-03.webp" },
 ];
+// ...and the covers you've added from Google Books (in the edit panel), kept after these
+for (const cover of JSON.parse(localStorage.getItem("dig_covers") || "[]")) MAGAZINES.push(cover);
+
+function addMagazineCover(found) {
+    const added = JSON.parse(localStorage.getItem("dig_covers") || "[]");
+    const cover = { title: found.title, cover: found.cover, id: found.id };
+    added.push(cover);
+    localStorage.setItem("dig_covers", JSON.stringify(added));
+    MAGAZINES.push(cover);
+    return MAGAZINES.length - 1;
+}
+
+// The books on your shelf (bought in the book store, book.js)
+function shelfBooks() {
+    if (!layout || !Array.isArray(layout.things)) return [];
+    return layout.things.filter(function (thing) {
+        return thing.kind === "book";
+    }).map(function (thing) {
+        return thing.book;
+    });
+}
+
+// Put books you've bought on the first shelf, after the CDs
+function shelveBooks(books) {
+    tidyLayout();
+    for (const book of books) {
+        layout.things.push({ kind: "book", shelf: 0, book: book });
+    }
+    saveLayout();
+}
 
 // The kind of thing (from THINGS) that a thing on the shelf is
 function kindOf(thing) {
@@ -79,6 +137,9 @@ let pickedThings = [];
 // (0 is the top one), and for a magazine or pile, which cover is showing (from MAGAZINES):
 //
 //   things: [ { kind: "discman", shelf: 0 }, { kind: "magazine", shelf: 1, cover: 2 } ]
+//
+// `layout.width` (optional) is how long the shelves are, in centimetres, set in the edit menu.
+// Without it, they're just long enough for what's on them.
 
 const PILE_STYLES = ["upright", "leaning", "stacked"];
 
@@ -131,6 +192,8 @@ function tidyLayout() {
     // Forget things whose shelf is gone, or whose kind doesn't exist any more
     if (!Array.isArray(layout.things)) layout.things = [];
     layout.things = layout.things.filter(function (thing) {
+        if (thing.kind === "book" && !thing.book) return false;
+        if (thing.cover !== undefined && !MAGAZINES[thing.cover]) thing.cover = 0; // a cover that's gone
         return kindOf(thing) && thing.shelf < layout.shelves.length;
     });
 
@@ -216,6 +279,7 @@ function renderShelf(justBought) {
     // A button for each kind of thing, in the edit panel: "Put discman here", "Add magazine"...
     thingButtonsEl.innerHTML = "";
     for (const kind of THINGS) {
+        if (kind.bought) continue; // books come from the book store
         const button = document.createElement("button");
         button.type = "button";
         button.classList.add("ghost");
@@ -238,9 +302,9 @@ function setEditing(on) {
     editing = on;
     picked = [];
     pickedThings = [];
+    clearCoverSearch();
     homeActionsEl.hidden = on;
     editActionsEl.hidden = !on;
-    editHintEl.hidden = !on;
     showPicked();
 }
 
@@ -249,6 +313,34 @@ function setEditing(on) {
 function chooseShelf(n) {
     targetShelf = Math.max(0, Math.min(n, layout.shelves.length - 1));
     showPicked();
+}
+
+// Make the shelves longer (step > 0) or shorter (step < 0). They can be shorter than what's on
+// them; only WIDTH_STEP is the least they can be.
+function changeWidth(step) {
+    const size = window.shelfSize;
+    if (!size) return; // not drawn yet
+    layout.width = Math.max(WIDTH_STEP, Math.round((size.length + step) / WIDTH_STEP) * WIDTH_STEP);
+    saveLayout();
+    renderShelf([]);
+    showWidth();
+}
+
+// Go back to shelves just long enough for what's on them
+function fitWidth() {
+    delete layout.width;
+    saveLayout();
+    renderShelf([]);
+    showWidth();
+}
+
+// Show how long the shelves are, and turn off what can't be done
+function showWidth() {
+    const size = window.shelfSize;
+    if (!size) return;
+    widthNameEl.textContent = Math.round(size.length) + " cm";
+    narrowerButton.disabled = size.length <= WIDTH_STEP;
+    autoWidthButton.disabled = typeof layout.width !== "number";
 }
 
 // A new, empty shelf under the others. New piles go on it.
@@ -318,8 +410,10 @@ function togglePick(index) {
 
 // What to call a thing on the shelf, for the hidden buttons and the cover picker
 function thingName(thing) {
+    if (thing.kind === "book") return thing.book.title + " by " + thing.book.author;
     if (thing.kind === "magazine") return MAGAZINES[thing.cover].title;
     if (thing.kind === "pile") return "Magazine pile, " + MAGAZINES[thing.cover].title + " on top";
+    if (kindOf(thing).models) return kindOf(thing).models[thing.variant || 0].title;
     return "The " + kindOf(thing).label;
 }
 
@@ -351,7 +445,8 @@ function addThing(kind) {
     }
     if (!moved) {
         const thing = { kind: kind.kind, shelf: targetShelf };
-        if (!kind.model) thing.cover = 0; // a magazine or pile starts with the first cover
+        if (kind.models) thing.variant = 0; // one with several models starts with the first
+        else if (!kind.model) thing.cover = 0; // a magazine or pile starts with the first cover
         layout.things.push(thing);
         // Pick the new one, so you can choose its cover straight away
         pickedThings = [layout.things.length - 1];
@@ -362,22 +457,126 @@ function addThing(kind) {
     showPicked();
 }
 
-// Show the next (step = 1) or previous (step = -1) cover on the picked magazines, or on
-// top of the picked piles
-function changeCover(step) {
+// Show cover n (from MAGAZINES) on the picked magazines, or on top of the picked piles, or
+// model n on picked things that have several (the digicam)
+function chooseCover(n) {
     for (const t of pickedThings) {
         const thing = layout.things[t];
-        if (thing.cover === undefined) continue; // not a magazine or pile
-        thing.cover = (thing.cover + step + MAGAZINES.length) % MAGAZINES.length;
+        if (kindOf(thing).models) {
+            if (n < kindOf(thing).models.length) thing.variant = n;
+        } else if (thing.cover !== undefined) {
+            thing.cover = n;
+        }
     }
     saveLayout();
     renderShelf([]);
     showPicked();
+    // The list was made again: keep the keyboard on the chosen one
+    const chosen = coverListEl.querySelector('[aria-selected="true"]');
+    if (chosen) chosen.focus();
 }
+
+// One row in a cover list: a small picture (if there is one) and a title
+function coverOption(title, picture, selected, onChoose) {
+    const option = document.createElement("button");
+    option.type = "button";
+    option.classList.add("cover-option");
+    option.setAttribute("role", "option");
+    option.setAttribute("aria-selected", selected ? "true" : "false");
+    if (picture) {
+        const img = document.createElement("img");
+        img.src = picture;
+        img.alt = "";
+        img.loading = "lazy";
+        option.appendChild(img);
+    }
+    const name = document.createElement("span");
+    name.textContent = title;
+    option.appendChild(name);
+    option.addEventListener("click", onChoose);
+    return option;
+}
+
+// The list of covers (or models) for the first picked thing that has them
+function renderCoverList(thing) {
+    const kind = kindOf(thing);
+    const keepScroll = coverListEl.scrollTop;
+    coverListEl.innerHTML = "";
+    if (kind.models) {
+        kind.models.forEach(function (model, n) {
+            coverListEl.appendChild(coverOption(model.title, null, (thing.variant || 0) === n, function () {
+                chooseCover(n);
+            }));
+        });
+    } else {
+        MAGAZINES.forEach(function (magazine, n) {
+            coverListEl.appendChild(coverOption(magazine.title, magazine.cover, thing.cover === n, function () {
+                chooseCover(n);
+            }));
+        });
+    }
+    coverListEl.scrollTop = keepScroll;
+    // Keep the chosen one in view
+    const chosen = coverListEl.querySelector('[aria-selected="true"]');
+    if (chosen) {
+        const top = chosen.offsetTop - coverListEl.offsetTop;
+        if (top < coverListEl.scrollTop) coverListEl.scrollTop = top;
+        else if (top + chosen.offsetHeight > coverListEl.scrollTop + coverListEl.clientHeight) {
+            coverListEl.scrollTop = top + chosen.offsetHeight - coverListEl.clientHeight;
+        }
+    }
+    // Only magazines can get new covers from Google Books
+    coverSearchForm.hidden = Boolean(kind.models);
+    if (kind.models) clearCoverSearch();
+}
+
+function clearCoverSearch() {
+    coverResultsEl.innerHTML = "";
+    coverResultsEl.hidden = true;
+    coverStatusEl.textContent = "";
+}
+
+// Find magazine covers on Google Books (book.js does the asking). Choosing one adds it to
+// your covers and puts it on the picked magazines.
+coverSearchForm.addEventListener("submit", async function (event) {
+    event.preventDefault();
+    const term = coverSearchInput.value.trim();
+    if (!term) return;
+    clearCoverSearch();
+    coverStatusEl.textContent = "Searching for “" + term + "”…";
+    let found;
+    try {
+        found = await searchGoogleBooks(term, "magazines");
+        // Magazines on Google Books are mostly old ones. If there are none, try everything.
+        if (found.length === 0) found = await searchGoogleBooks(term, "all");
+    } catch (error) {
+        coverStatusEl.textContent = googleBooksError(error);
+        return;
+    }
+    if (found.length === 0) {
+        coverStatusEl.textContent = "No covers found for “" + term + "”.";
+        return;
+    }
+    coverStatusEl.textContent = found.length + " covers for “" + term + "”. Pick one to add it.";
+    coverResultsEl.hidden = false;
+    for (const result of found) {
+        const label = result.title + (result.year ? " (" + result.year + ")" : "");
+        coverResultsEl.appendChild(coverOption(label, result.cover, false, function () {
+            let n = MAGAZINES.findIndex(function (m) { return m.id === result.id; });
+            if (n === -1) n = addMagazineCover(result);
+            clearCoverSearch();
+            coverSearchInput.value = "";
+            chooseCover(n);
+            // Show the new one, at the end of the list
+            coverListEl.scrollTop = coverListEl.scrollHeight;
+        }));
+    }
+});
 
 // Mark the picked buttons, and count them on the Remove button.
 // (The 3D shelf slides picked cases forward by itself, from `picked`.)
 function showPicked() {
+    showWidth();
     const buttons = shelfEl.querySelectorAll(".shelf-record");
     for (let i = 0; i < buttons.length; i++) {
         buttons[i].setAttribute("aria-pressed", picked.includes(i) ? "true" : "false");
@@ -404,19 +603,24 @@ function showPicked() {
         button.disabled = here && kindOf({ kind: button.dataset.kind }).one;
     }
 
-    // The cover picker shows when a magazine or pile is picked, with the first one's cover
-    coverPickerEl.hidden = true;
+    // The list shows when a magazine, pile or something with several models is picked,
+    // with the first one's cover or model chosen
+    let pickerFor = null;
     for (const t of pickedThings) {
         const thing = layout.things[t];
-        if (thing && thing.cover !== undefined) {
-            coverPickerEl.hidden = false;
-            coverNameEl.textContent = MAGAZINES[thing.cover].title;
+        if (thing && (kindOf(thing).models || thing.cover !== undefined)) {
+            pickerFor = thing;
             break;
         }
     }
+    coverPickerEl.hidden = !pickerFor;
+    if (pickerFor) {
+        coverLabelEl.textContent = kindOf(pickerFor).models ? "Model" : "Cover";
+        renderCoverList(pickerFor);
+    } else {
+        clearCoverSearch();
+    }
     for (const button of pileButtons) button.disabled = picked.length === 0;
-    moveLeftButton.disabled = count === 0;
-    moveRightButton.disabled = count === 0;
 }
 
 function removePicked() {
@@ -451,12 +655,6 @@ document.getElementById("done-editing").addEventListener("click", function () {
     setEditing(false);
 });
 removeButton.addEventListener("click", removePicked);
-moveLeftButton.addEventListener("click", function () {
-    nudgePicked(-MOVE_STEP); // shelf3d.js
-});
-moveRightButton.addEventListener("click", function () {
-    nudgePicked(MOVE_STEP);
-});
 // While editing, ← and → move what's picked (a record's own hidden button moves its own pile)
 document.addEventListener("keydown", function (event) {
     if (!editing || picked.length + pickedThings.length === 0 || event.defaultPrevented || !window.nudgePicked) return;
@@ -472,13 +670,14 @@ nextShelfButton.addEventListener("click", function () {
     chooseShelf(targetShelf + 1);
 });
 document.getElementById("add-shelf").addEventListener("click", addShelf);
+narrowerButton.addEventListener("click", function () {
+    changeWidth(-WIDTH_STEP);
+});
+document.getElementById("wider").addEventListener("click", function () {
+    changeWidth(WIDTH_STEP);
+});
+autoWidthButton.addEventListener("click", fitWidth);
 removeShelfButton.addEventListener("click", removeShelf);
-document.getElementById("prev-cover").addEventListener("click", function () {
-    changeCover(-1);
-});
-document.getElementById("next-cover").addEventListener("click", function () {
-    changeCover(1);
-});
 for (const button of pileButtons) {
     button.addEventListener("click", function () {
         makePile(button.dataset.pile);
