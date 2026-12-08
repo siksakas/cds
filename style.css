@@ -34,12 +34,12 @@ body {
     height: calc(100vh - 80px);
 }
 
+/* The same font as the buttons (see `button` below) */
 .search-label {
     display: block;
     margin-bottom: 10px;
-    font-size: 12px;
-    letter-spacing: 2px;
-    text-transform: uppercase;
+    font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    font-size: 14px;
     color: #c9c9cf;
 }
 
@@ -53,7 +53,7 @@ body {
     padding: 10px 14px;
     font-size: 16px;
     color: #f2f2f2;
-    background: #17161a;
+    background: none; /* just the outline, on the page's own black */
     border: 1px solid #2c2c33;
 }
 
@@ -125,26 +125,14 @@ body {
     color: #8a8a94;
 }
 
-/* Already in your basket or on your shelf: faded, and it doesn't lift */
-.result[aria-disabled="true"] {
-    cursor: default;
-}
-
-.result[aria-disabled="true"] img {
+/* In your basket: greyed out, but still clickable, to take it back out.
+   (Albums already on your shelf aren't shown at all.) */
+.result[aria-pressed="true"] {
     opacity: 0.35;
-    transform: none;
 }
 
-/* In your basket: faded too, but still clickable, to take it back out */
 .result[aria-pressed="true"] img {
-    opacity: 0.5;
-}
-
-.result-where {
-    font-size: 11px;
-    letter-spacing: 1px;
-    text-transform: uppercase;
-    color: #d8b25a;
+    filter: grayscale(1);
 }
 
 /* On small screens the basket goes under the search */
@@ -167,7 +155,10 @@ body {
     color: #c9c9cf;
 }
 
+/* Buttons use the computer's own font (San Francisco on a Mac). Browsers do this by
+   themselves, but not all of them, so it's spelled out here. */
 button {
+    font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
     padding: 10px 16px;
     background: #f2f2f2;
     color: #0b0a0c;
@@ -199,9 +190,8 @@ button:hover {
 
 .dig-info .saved-title {
     margin: 0;
-    font-size: 12px;
-    letter-spacing: 2px;
-    text-transform: uppercase;
+    font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    font-size: 14px;
     color: #c9c9cf;
 }
 
@@ -371,25 +361,6 @@ button[hidden] {
     transition: transform 0.3s ease-in-out, visibility 0s 0.3s;
 }
 
-/* Two stores share the same spot: only the one you opened shows. The other waits
-   off-screen to the left, so it slides in from there next time. */
-body:not(.books-open) .dig.books,
-body.books-open .dig.records {
-    transform: translateX(-100%);
-    visibility: hidden;
-    transition: none;
-}
-
-/* Book covers are tall, not square */
-.books .result img {
-    aspect-ratio: 2 / 3;
-}
-
-.books .saved-item img {
-    width: 40px;
-    height: 60px;
-}
-
 /* The text floats over the 3D room, on the left. Only its buttons catch the pointer,
    so you can grab the room right through the words. */
 .home-info {
@@ -517,6 +488,35 @@ body.books-open .dig.records {
     display: none;
 }
 
+/* Editing: the shelf picker, the pile buttons, then Remove and Done */
+.edit-panel[hidden] {
+    display: none;
+}
+
+.edit-panel .home-actions {
+    margin-top: 8px;
+    align-items: center;
+}
+
+.edit-label {
+    margin: 22px 0 0 !important;
+    font-size: 11px !important;
+    color: #9a978f !important;
+}
+
+.home-actions button.step {
+    width: 32px;
+    padding: 9px 0;
+    font-size: 14px;
+    line-height: 1;
+}
+
+.shelf-name {
+    min-width: 92px;
+    text-align: center;
+    font-size: 12px;
+}
+
 .home-actions button:disabled {
     opacity: 0.35;
     cursor: default;
@@ -580,4 +580,87 @@ body.books-open .dig.records {
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
+}
+
+/* ---------- The record player (player.js), bottom left of the shelf ----------
+   Just the album: its cover, then its title, artist, year, genre and the song playing. */
+
+.player {
+    position: absolute;
+    z-index: 2;
+    left: 70px;
+    bottom: 50px;
+    max-width: 320px;
+    display: flex;
+    gap: 16px;
+    align-items: flex-end;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    color: #1d1c1a;
+    pointer-events: none; /* you can still grab the room right through it */
+    /* Waits below the bottom edge of the page, and slides up when it opens */
+    transform: translateY(calc(100% + 60px));
+    visibility: hidden;
+    transition: transform 0.45s cubic-bezier(0.5, 0, 0.75, 0), visibility 0s 0.45s;
+}
+
+.player.open {
+    transform: none;
+    visibility: visible;
+    transition: transform 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .player,
+    .player.open {
+        transition: none;
+    }
+}
+
+@media (max-width: 760px) {
+    .player {
+        left: 32px;
+        right: 32px;
+        bottom: 32px;
+    }
+}
+
+.player-cover {
+    flex: none;
+    width: 96px;
+    height: 96px;
+    border-radius: 4px;
+    object-fit: cover;
+    background: #efeee9;
+    box-shadow: 0 8px 24px rgba(29, 28, 26, 0.18);
+}
+
+.player-text {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 11px;
+    color: #9a978f;
+}
+
+.player-text span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.player-title {
+    font-family: -apple-system, "Helvetica Neue", Arial, sans-serif;
+    font-size: 16px;
+    font-weight: 700;
+    color: #1d1c1a;
+}
+
+.player-artist {
+    font-size: 12px;
+    color: #55534e;
+}
+
+.player-song {
+    margin-top: 6px;
 }
