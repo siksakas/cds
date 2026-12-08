@@ -4,40 +4,66 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>cd shelf</title>
-    <link rel="stylesheet" href="dig.css" />
+    <link rel="stylesheet" href="style.css" />
   </head>
   <body>
+    <!-- The page opens on the shelf. Marking that before the store is even drawn means the
+         store starts out already off-screen, instead of sliding away as the page loads.
+         (index.html#3 opens the store, so it's left alone.) -->
+    <script>if (!location.hash) document.body.classList.add("at-home");</script>
     <!-- container for rest of page -->
-    <main class="dig">
+    <main class="dig records">
 
-      <!-- left side of page -->
-      <div class="stage">
-        <!-- The bin: records standing in 3D, fading into the dark at the bottom -->
-        <div class="bin" id="bin">
-          <div class="records" id="records"></div>
-        </div>
-      </div>
+      <!-- left side of page: search the record store -->
+      <section class="search" aria-label="Search the record store">
+        <form class="search-form" id="search-form" role="search">
+          <label class="search-label" for="search-input">Search for an album</label>
+          <div class="search-row">
+            <input type="search" id="search-input" placeholder="Artist or album" autocomplete="off" />
+            <button type="submit">Search</button>
+          </div>
+        </form>
+        <p class="search-status" id="search-status" aria-live="polite"></p>
+        <!-- One button per album (built by music.js) -->
+        <div class="results" id="results"></div>
+      </section>
 
       <!-- right side of page -->
       <aside class="dig-info">
 
-        <div aria-live="polite">
-          <h1 id="dig-title"></h1>
-          <p id="dig-artist"></p>
-          <p class="dig-year" id="dig-year"></p>
-        </div>
-
-
         <div class="saved-head">
-          <p class="saved-title" id="saved-count">In your basket</p>
+          <p class="saved-title">Basket</p>
           <button type="button" class="clear-saved" id="clear-saved">Clear</button>
         </div>
         <div class="saved" id="saved"></div>
         <button type="button" class="checkout" id="checkout" disabled>Check out</button>
         <button type="button" class="ghost go-home" id="go-home" hidden></button>
 
-        <p class="credit">
-        </p>
+      </aside>
+    </main>
+
+    <!-- The book store: same layout as the record store (built by book.js) -->
+    <main class="dig books" id="book-shop">
+      <section class="search" aria-label="Search the book store">
+        <form class="search-form" id="book-search-form" role="search">
+          <label class="search-label" for="book-search-input">Search for a book</label>
+          <div class="search-row">
+            <input type="search" id="book-search-input" placeholder="Title or author" autocomplete="off" />
+            <button type="submit">Search</button>
+          </div>
+        </form>
+        <p class="search-status" id="book-search-status" aria-live="polite"></p>
+        <div class="results" id="book-results"></div>
+      </section>
+
+      <aside class="dig-info">
+        <div class="saved-head">
+          <p class="saved-title">Basket</p>
+          <button type="button" class="clear-saved" id="book-clear-saved">Clear</button>
+        </div>
+        <div class="saved" id="book-saved"></div>
+        <button type="button" class="checkout" id="book-checkout" disabled>Check out</button>
+        <button type="button" class="ghost go-home" id="book-go-home" hidden></button>
       </aside>
     </main>
 
@@ -45,27 +71,99 @@
     <section class="home" id="home" aria-labelledby="home-title" hidden>
       <div class="home-info">
         <h2 id="home-title" tabindex="-1"></h2>
-        <p class="home-hint" id="edit-hint" hidden>Click the records you want to take off your shelf.</p>
-        <div class="home-actions" id="home-actions">
-          <button type="button" id="back-to-store">Back to the store</button>
-          <button type="button" class="ghost" id="edit-shelf">Edit shelf</button>
-        </div>
-        <div class="home-actions" id="edit-actions" hidden>
-          <button type="button" id="remove-selected" disabled>Remove</button>
-          <button type="button" class="ghost" id="done-editing">Cancel</button>
+        <!-- Menu: icons whose names slide out on hover or keyboard focus.
+             Misc store and Edit room aren't built yet, so they do nothing. -->
+        <nav class="home-actions icon-menu" id="home-actions" aria-label="Shelf menu">
+          <button type="button" class="icon-btn" id="record-store">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="0.6"/></svg>
+            <span class="label">Record store</span>
+          </button>
+          <button type="button" class="icon-btn" id="book-store">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h6a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H3z"/><path d="M21 5h-6a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h7z"/></svg>
+            <span class="label">Book store</span>
+          </button>
+          <!-- <button type="button" class="icon-btn" id="misc-store">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>
+            <span class="label">Misc store</span>
+          </button> -->
+          <button type="button" class="icon-btn" id="edit-shelf">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>
+            <span class="label">Edit shelf</span>
+          </button>
+          <!-- <button type="button" class="icon-btn" id="edit-room">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="13" height="5" rx="1"/><path d="M17 5.5h2.5v5H11v3"/><rect x="9.5" y="13.5" width="3" height="7" rx="1"/></svg>
+            <span class="label">Edit room</span>
+          </button> -->
+        </nav>
+        <!-- Editing (shelf.js): choose a shelf, make piles from the picked CDs, or remove them -->
+        <div class="edit-panel" id="edit-actions" hidden>
+          <p class="edit-label">Shelf</p>
+          <div class="home-actions shelf-picker">
+            <button type="button" class="ghost step" id="prev-shelf" aria-label="Shelf above">‹</button>
+            <span class="shelf-name" id="shelf-name" aria-live="polite">Shelf 1 of 1</span>
+            <button type="button" class="ghost step" id="next-shelf" aria-label="Shelf below">›</button>
+            <button type="button" class="ghost" id="add-shelf">Add shelf</button>
+            <button type="button" class="ghost" id="remove-shelf" hidden>Remove shelf</button>
+          </div>
+          <p class="edit-label">Width</p>
+          <div class="home-actions shelf-picker">
+            <button type="button" class="ghost step" id="narrower" aria-label="Narrower shelves">‹</button>
+            <span class="shelf-name" id="width-name" aria-live="polite"></span>
+            <button type="button" class="ghost step" id="wider" aria-label="Wider shelves">›</button>
+            <button type="button" class="ghost" id="auto-width">Fit</button>
+          </div>
+          <p class="edit-label">Things</p>
+          <!-- One button for each kind of thing in THINGS (shelf.js makes them) -->
+          <div class="home-actions" id="thing-buttons"></div>
+          <!-- Shows while a magazine, a magazine pile or the digicam is picked: a list of the
+               covers (or models) to choose from. For magazines, you can also find more covers
+               on Google Books; the ones you add are kept (shelf.js). -->
+          <div id="cover-picker" hidden>
+            <p class="edit-label" id="cover-label">Cover</p>
+            <div class="cover-list" id="cover-list" role="listbox" aria-labelledby="cover-label"></div>
+            <form class="cover-search" id="cover-search" role="search">
+              <input type="search" id="cover-search-input" placeholder="Find a cover on Google Books" aria-label="Find a magazine cover on Google Books" autocomplete="off" />
+              <button type="submit" class="ghost">Find</button>
+            </form>
+            <p class="cover-status" id="cover-status" aria-live="polite"></p>
+            <div class="cover-list" id="cover-results" role="listbox" aria-label="Covers found on Google Books" hidden></div>
+          </div>
+          <p class="edit-label">Make a pile of the picked CDs</p>
+          <div class="home-actions">
+            <button type="button" class="ghost" data-pile="upright" disabled>Upright</button>
+            <button type="button" class="ghost" data-pile="leaning" disabled>Leaning</button>
+            <button type="button" class="ghost" data-pile="stacked" disabled>Stacked</button>
+          </div>
+          <div class="home-actions">
+            <button type="button" class="ghost" id="remove-selected" disabled>Remove</button>
+            <button type="button" id="done-editing">Done</button>
+          </div>
         </div>
       </div>
       <div class="room">
         <div class="shelf" id="shelf"></div>
-        <!-- The shelf in 3D (drawn by shelf3d.js); the list above stays for keyboards and screen readers -->
+        <!-- The shelf in 3D (drawn by shelf3d.js); the hidden list above is for keyboards and screen readers -->
         <canvas class="shelf3d" id="shelf3d" aria-hidden="true"></canvas>
+      </div>
+      <!-- The record player (player.js): shows up when you click a CD on the shelf.
+           No buttons: click the CD again to put it away, or another CD to switch.
+           It waits below the bottom edge and slides up (style.css). -->
+      <div class="player" id="player" role="region" aria-label="Now playing" aria-live="polite" inert>
+        <img class="player-cover" id="player-cover" alt="" />
+        <div class="player-text">
+          <span class="player-title" id="player-title"></span>
+          <span class="player-artist" id="player-artist"></span>
+          <span class="player-meta" id="player-meta"></span>
+          <span class="player-song" id="player-song"></span>
+        </div>
       </div>
     </section>
 
-    <script src="data.js"></script>
     <script src="api.js"></script>
-    <script src="dig.js"></script>
+    <script src="music.js"></script>
+    <script src="book.js"></script>
     <script src="shelf.js"></script>
+    <script src="player.js"></script>
     <script type="importmap">
       {
         "imports": {
