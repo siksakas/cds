@@ -7,8 +7,8 @@
 //
 // Lighting: "St Fagans Interior" HDRI by Poly Haven (https://polyhaven.com/a/st_fagans_interior), CC0.
 //
-// shelf.js still builds a list of buttons, one per record (hidden from view once this
-// scene is running, so keyboards and screen readers keep working), and tells this file
+// shelf.js builds a hidden list of buttons, one per record (so keyboards and screen
+// readers can reach every case), and tells this file
 // what's on the shelf by firing a "shelf-change" event.
 
 import * as THREE from "three";
@@ -630,12 +630,8 @@ function resize() {
     camera.aspect = (clientWidth + inset) / clientHeight;
     camera.setViewOffset(clientWidth + inset, clientHeight, 0, 0, clientWidth, clientHeight);
     camera.updateProjectionMatrix();
-    // Only move the camera when the shelf itself changes size (a new row, a longer plank).
-    // Adding or taking off a case leaves your view where it is.
-    if (!framing || framing.rows !== rows || framing.length !== length) {
-        framing = { rows, length, caseZ, firstCaseX };
-        frameScene();
-    }
+    // The window changed shape: refit the camera to the shelf as it was last built
+    if (framing) frameScene();
     requestRender();
 }
 new ResizeObserver(resize).observe(canvas);
@@ -703,4 +699,5 @@ listEl.addEventListener("focusout", function () { setHovered(null); });
 document.addEventListener("shelf-change", function (event) {
     build(event.detail.owned, event.detail.justBought);
 });
-document.body.classList.add("has-shelf3d");
+// This module loads after shelf.js, so if we already started at home, draw the shelf now
+if (document.body.classList.contains("at-home")) renderShelf([]);
