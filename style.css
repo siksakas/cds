@@ -135,6 +135,23 @@ body {
     filter: grayscale(1);
 }
 
+/* Books already on your shelf: faded, and say so */
+.result[aria-disabled="true"] {
+    cursor: default;
+}
+
+.result[aria-disabled="true"] img {
+    opacity: 0.35;
+    transform: none;
+}
+
+.result-where {
+    font-size: 11px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: #d8b25a;
+}
+
 /* On small screens the basket goes under the search */
 @media (max-width: 760px) {
     .dig {
@@ -359,6 +376,25 @@ button[hidden] {
     transform: translateX(-100%);
     visibility: hidden;
     transition: transform 0.3s ease-in-out, visibility 0s 0.3s;
+}
+
+/* Two stores share the same spot: only the one you opened shows. The other waits
+   off-screen to the left, so it slides in from there next time. */
+body:not(.books-open) .dig.books,
+body.books-open .dig.records {
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: none;
+}
+
+/* Book covers are tall, not square */
+.books .result img {
+    aspect-ratio: 2 / 3;
+}
+
+.books .saved-item img {
+    width: 40px;
+    height: 60px;
 }
 
 /* The text floats over the 3D room, on the left. Only its buttons catch the pointer,
@@ -656,4 +692,106 @@ button[hidden] {
 
 .player-song {
     margin-top: 6px;
+}
+
+/* ---------- The cover list (edit panel) ---------- */
+
+/* A short list that scrolls on its own: a small cover and a title on each row */
+.cover-list {
+    margin-top: 8px;
+    max-height: 132px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    pointer-events: auto;
+    border: 1px solid #e3ded4;
+    background: rgba(255, 255, 255, 0.7);
+    padding: 4px;
+}
+
+.cover-list[hidden] {
+    display: none;
+}
+
+.home-info .cover-option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 4px 8px 4px 4px;
+    background: none;
+    color: #2b2a27;
+    font-size: 12px;
+    text-align: left;
+    border: 0;
+}
+
+.home-info .cover-option:hover {
+    background: #efebe3;
+}
+
+.home-info .cover-option[aria-selected="true"] {
+    background: #2b2a27;
+    color: #fff;
+}
+
+.cover-option img {
+    width: 28px;
+    height: 37px;
+    object-fit: cover;
+    flex: none;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+
+.cover-option span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.cover-search {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.cover-search[hidden] {
+    display: none;
+}
+
+.home-info .cover-search button {
+    font-family: inherit;
+    font-size: 12px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: #1d1c1a;
+    color: #fff;
+}
+
+.cover-search input {
+    flex: 1;
+    min-width: 0;
+    padding: 8px 10px;
+    font: inherit;
+    font-size: 12px;
+    color: #2b2a27;
+    background: rgba(255, 255, 255, 0.8);
+    border: 1px solid #d6d0c4;
+    pointer-events: auto;
+}
+
+.cover-search input:focus-visible {
+    outline: 2px solid #d8b25a;
+    outline-offset: 1px;
+}
+
+.home-info .cover-status {
+    margin: 6px 0 0;
+    font-size: 11px;
+    color: #8a877f;
+}
+
+.home-info .cover-status:empty {
+    display: none;
 }
