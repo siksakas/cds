@@ -548,23 +548,16 @@ button[hidden] {
 
 /* The 3D shelf (shelf3d.js) fills the white card to the right of the text.
    Its background is the same white as the card, so you can't see where it starts. */
+/* The 3D shelf fills the whole card, under the text. shelf3d.js moves the view to the right
+   of the text, so the shelf starts out beside it, but you can turn it anywhere without
+   it being cut off. */
 .room {
     position: absolute;
-    top: 10px;
-    right: 10px;
-    bottom: 10px;
-    left: 400px;
-    border-radius: 0 22px 22px 0; /* match the card's rounded corners on the right */
+    inset: 10px;
+    border-radius: 22px; /* match the card's rounded corners */
     overflow: hidden;
 }
 
-/* On small screens the text sits across the top, so the shelf gets the whole card */
-@media (max-width: 760px) {
-    .room {
-        left: 10px;
-        border-radius: 22px;
-    }
-}
 
 .shelf3d {
     display: block;

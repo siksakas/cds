@@ -490,7 +490,10 @@ function aimCamera() {
 
     // How far away the camera must be to fit a ball that size, up-down and side to side
     const upDownAngle = THREE.MathUtils.degToRad(camera.fov);
-    const sideAngle = 2 * Math.atan(Math.tan(upDownAngle / 2) * camera.aspect);
+    // Side to side, only the space beside the text counts
+    const width = canvas.clientWidth || 1;
+    const spaceAspect = Math.max(width - textSpace(), width * 0.4) / (canvas.clientHeight || 1);
+    const sideAngle = 2 * Math.atan(Math.tan(upDownAngle / 2) * spaceAspect);
     const narrowest = Math.min(upDownAngle, sideAngle);
     const distance = radius / Math.sin(narrowest / 2);
 
@@ -511,6 +514,15 @@ function aimCamera() {
     sun.shadow.camera.updateProjectionMatrix();
 }
 
+// The text and buttons float over the left of the canvas (style.css). On wide screens the
+// view is moved right by half their width, so the shelf sits in the middle of the space
+// beside them. On small screens the text is across the top, so the view stays centred.
+const TEXT_SPACE = 390; // px, from the left of the canvas to the right edge of the text
+
+function textSpace() {
+    return window.innerWidth > 760 ? TEXT_SPACE : 0;
+}
+
 // Make the drawing match the canvas's size on the page
 function fitCanvas() {
     const width = canvas.clientWidth;
@@ -518,6 +530,8 @@ function fitCanvas() {
     if (width === 0 || height === 0) return; // not on screen yet
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
+    // Look through a window shifted left, so everything shows up shifted right
+    camera.setViewOffset(width, height, -textSpace() / 2, 0, width, height);
     camera.updateProjectionMatrix();
 }
 
