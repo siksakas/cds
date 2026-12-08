@@ -20,6 +20,16 @@
         "5174"
       ],
       "port": 5174
+    },
+    {
+      "name": "dig-lite-piles",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "5176"
+      ],
+      "port": 5176
     }
   ]
 }
