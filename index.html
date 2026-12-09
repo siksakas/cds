@@ -71,6 +71,12 @@
     <section class="home" id="home" aria-labelledby="home-title" hidden>
       <div class="home-info">
         <h2 id="home-title" tabindex="-1"></h2>
+        <!-- Shown while looking at someone's shared shelf (shelves.js): its name, and what to do with it -->
+        <p class="visit-note" id="visit-note" hidden></p>
+        <div class="home-actions visit-bar" id="visit-bar">
+          <button type="button" id="keep-shared">Add to my shelves</button>
+          <button type="button" class="ghost" id="leave-shared">Go to my shelf</button>
+        </div>
         <!-- Menu: icons whose names slide out on hover or keyboard focus.
              Misc store and Edit room aren't built yet, so they do nothing. -->
         <nav class="home-actions icon-menu" id="home-actions" aria-label="Shelf menu">
@@ -113,6 +119,9 @@
             <button type="button" class="ghost" id="new-shelf">New shelf</button>
             <button type="button" id="shelves-done">Done</button>
           </div>
+          <!-- Shelves you share say "<this name>'s shelf" -->
+          <p class="edit-label"><label for="user-name">Your name, for shelves you share</label></p>
+          <input type="text" class="shelf-name-input user-name-input" id="user-name" maxlength="40" placeholder="Your name" autocomplete="nickname" />
         </div>
         <!-- Editing (shelf.js): choose a shelf, make piles from the picked CDs, or remove them -->
         <div class="edit-panel" id="edit-actions" hidden>
