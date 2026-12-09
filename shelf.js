@@ -77,6 +77,7 @@ const MAGAZINES = [
     { title: "Brutus, March 2002", cover: "imgs/brutus-2002-03.webp" },
 ];
 // ...and the covers you've added from Google Books (in the edit panel), kept after these
+const BUILT_IN_COVERS = MAGAZINES.length;
 for (const cover of JSON.parse(localStorage.getItem("dig_covers") || "[]")) MAGAZINES.push(cover);
 
 function addMagazineCover(found) {
@@ -121,6 +122,17 @@ function kindOf(thing) {
 let editing = false;
 let picked = [];
 let pickedThings = [];
+// What a click on a CD picks while editing: "cd" (just that one) or "pile" (its whole pile).
+// G switches. shelf3d.js reads it.
+let pickMode = "cd";
+const pickModeButtons = document.querySelectorAll("[data-pick-mode]");
+
+function setPickMode(mode) {
+    pickMode = mode;
+    for (const button of pickModeButtons) {
+        button.setAttribute("aria-pressed", button.dataset.pickMode === mode ? "true" : "false");
+    }
+}
 
 // ---------- How the shelves are arranged ----------
 //
@@ -143,7 +155,12 @@ let pickedThings = [];
 
 const PILE_STYLES = ["upright", "leaning", "stacked"];
 
-let layout = JSON.parse(localStorage.getItem("dig_layout") || "null");
+let layout = null;
+try {
+    layout = JSON.parse(localStorage.getItem("dig_layout") || "null");
+} catch (e) {
+    // A broken saved layout: start over (tidyLayout() makes a fresh one)
+}
 let targetShelf = 0; // the shelf new piles go on (shelf3d.js highlights it while editing)
 
 function recordKey(record) {
@@ -152,6 +169,8 @@ function recordKey(record) {
 
 function saveLayout() {
     localStorage.setItem("dig_layout", JSON.stringify(layout));
+    // Signed in? account.js saves the shelf to your account too
+    if (window.onShelfSaved) onShelfSaved();
 }
 
 // Make the layout match what you own: forget records you no longer have, drop empty piles,
@@ -299,6 +318,8 @@ function renderShelf(justBought) {
 // ---------- Editing ----------
 
 function setEditing(on) {
+    // shelves.js: one panel at a time (it loads after this file, so it may not be there yet)
+    if (typeof closeShelvesPanel === "function") closeShelvesPanel();
     editing = on;
     picked = [];
     pickedThings = [];
@@ -405,6 +426,14 @@ function togglePick(index) {
     } else {
         picked.push(index);
     }
+    showPicked();
+}
+
+// Pick exactly these records and things (positions, as in `picked` and `pickedThings`).
+// Called by shelf3d.js for box select, shift-click, double-click and clicking empty space.
+function setPicked(records, thingList) {
+    picked = records;
+    pickedThings = thingList;
     showPicked();
 }
 
@@ -663,6 +692,31 @@ document.addEventListener("keydown", function (event) {
     event.preventDefault();
     nudgePicked(event.key === "ArrowLeft" ? -MOVE_STEP : MOVE_STEP);
 });
+// Keys, while you're at home and not typing:
+//   V                   turns editing on and off
+//   G                   (editing) switches between picking single CDs and whole piles
+//   Delete / Backspace  (editing) removes what's picked
+document.addEventListener("keydown", function (event) {
+    if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
+    if (!document.body.classList.contains("at-home")) return;
+    if (event.target.closest("input, textarea, select, [contenteditable]")) return;
+    const key = event.key.toLowerCase();
+    if (key === "v") {
+        event.preventDefault();
+        setEditing(!editing);
+    } else if (key === "g" && editing) {
+        event.preventDefault();
+        setPickMode(pickMode === "cd" ? "pile" : "cd");
+    } else if ((event.key === "Delete" || event.key === "Backspace") && editing && picked.length + pickedThings.length > 0) {
+        event.preventDefault();
+        removePicked();
+    }
+});
+for (const button of pickModeButtons) {
+    button.addEventListener("click", function () {
+        setPickMode(button.dataset.pickMode);
+    });
+}
 prevShelfButton.addEventListener("click", function () {
     chooseShelf(targetShelf - 1);
 });
@@ -683,6 +737,85 @@ for (const button of pileButtons) {
         makePile(button.dataset.pile);
     });
 }
+
+// ---------- Sharing ----------
+//
+// Export saves everything that makes up your shelf (your records, how they're arranged, and the
+// magazine covers you've added) to a .json file. Import loads one as a new shelf (shelves.js).
+
+const SHELF_FILE_VERSION = 1;
+
+// Everything that makes up your shelf. share.js saves this to Firebase too.
+function shelfData() {
+    return {
+        app: "dig-shelf",
+        version: SHELF_FILE_VERSION,
+        name: activeShelfName(), // shelves.js
+        owned: owned,
+        layout: layout,
+        covers: JSON.parse(localStorage.getItem("dig_covers") || "[]"),
+    };
+}
+
+function isShelf(data) {
+    return !!data && data.app === "dig-shelf" && Array.isArray(data.owned) && !!data.layout && typeof data.layout === "object";
+}
+
+// Put someone's shelf (from shelfData()) in place of yours, after asking `question` (pass
+// null to not ask). Yours is kept in dig_backup, just in case. Returns false if it isn't a
+// shelf, or you said no.
+function loadShelfData(data, question) {
+    if (!isShelf(data)) {
+        alert("That isn't a shelf.");
+        return false;
+    }
+    if (question === undefined) question = "Replace your shelf with this one? (Export yours first if you want to keep it.)";
+    if (question && !confirm(question)) return false;
+    localStorage.setItem("dig_backup", JSON.stringify(shelfData()));
+    localStorage.setItem("dig_owned", JSON.stringify(data.owned));
+    localStorage.setItem("dig_layout", JSON.stringify(data.layout));
+    localStorage.setItem("dig_covers", JSON.stringify(Array.isArray(data.covers) ? data.covers : []));
+    // Magazine covers are read once at start-up, so start over on the plain page with the new shelf
+    location.replace(location.pathname);
+    return true;
+}
+
+function exportShelf() {
+    const blob = new Blob([JSON.stringify(shelfData(), null, 2)], { type: "application/json" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "my-shelf.json";
+    link.click();
+    URL.revokeObjectURL(link.href);
+}
+
+function importShelf(file) {
+    const reader = new FileReader();
+    reader.onload = function () {
+        let data = null;
+        try {
+            data = JSON.parse(reader.result);
+        } catch (e) {
+            // not JSON, so not a shelf
+        }
+        if (!isShelf(data)) {
+            alert("That file isn't a shelf.");
+            return;
+        }
+        addSharedShelf(data); // shelves.js: it becomes a new shelf, next to yours
+    };
+    reader.readAsText(file);
+}
+
+const importFileInput = document.getElementById("import-file");
+document.getElementById("export-shelf").addEventListener("click", exportShelf);
+document.getElementById("import-shelf").addEventListener("click", function () {
+    importFileInput.click();
+});
+importFileInput.addEventListener("change", function () {
+    if (importFileInput.files[0]) importShelf(importFileInput.files[0]);
+    importFileInput.value = ""; // so picking the same file again still works
+});
 
 // The shelf is the homepage (index.html#3 opens the store instead)
 if (!location.hash) goHome([]);

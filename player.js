@@ -5,6 +5,7 @@
 //   Click a CD              -> the card slides up and its album starts from the first song
 //   Click the same CD again -> the music stops and the card slides back down
 //   Click another CD        -> switch to that album
+//   Click the card or its X -> the music stops and the card slides back down
 
 const playerEl = document.getElementById("player");
 const playerCover = document.getElementById("player-cover");
@@ -109,3 +110,6 @@ function stopPlayer() {
     playerEl.classList.remove("open");
     playerEl.inert = true; // screen readers skip it while it's down
 }
+
+// The X in the card's corner stops the music, and so does a click anywhere on the card
+playerEl.addEventListener("click", stopPlayer);
