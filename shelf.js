@@ -161,6 +161,9 @@ try {
 } catch (e) {
     // A broken saved layout: start over (tidyLayout() makes a fresh one)
 }
+// Looking at someone's shared shelf (shelves.js, share.js): it's shown in place of yours, but
+// never saved, and can't be edited. Your own shelf stays untouched in localStorage meanwhile.
+let visiting = null;
 let targetShelf = 0; // the shelf new piles go on (shelf3d.js highlights it while editing)
 
 function recordKey(record) {
@@ -168,6 +171,7 @@ function recordKey(record) {
 }
 
 function saveLayout() {
+    if (visiting) return; // someone else's shelf: never saved over yours
     localStorage.setItem("dig_layout", JSON.stringify(layout));
     // Signed in? account.js saves the shelf to your account too
     if (window.onShelfSaved) onShelfSaved();
@@ -318,6 +322,7 @@ function renderShelf(justBought) {
 // ---------- Editing ----------
 
 function setEditing(on) {
+    if (visiting && on) return; // someone else's shelf can only be looked at
     // shelves.js: one panel at a time (it loads after this file, so it may not be there yet)
     if (typeof closeShelvesPanel === "function") closeShelvesPanel();
     editing = on;
@@ -745,12 +750,18 @@ for (const button of pileButtons) {
 
 const SHELF_FILE_VERSION = 1;
 
+// The name you set in the Shelves panel (shelves.js), or "" if you haven't
+function userName() {
+    return (localStorage.getItem("dig_username") || "").trim();
+}
+
 // Everything that makes up your shelf. share.js saves this to Firebase too.
 function shelfData() {
     return {
         app: "dig-shelf",
         version: SHELF_FILE_VERSION,
         name: activeShelfName(), // shelves.js
+        owner: userName(), // shown as "<owner>'s shelf" to whoever opens the link
         owned: owned,
         layout: layout,
         covers: JSON.parse(localStorage.getItem("dig_covers") || "[]"),
@@ -818,4 +829,13 @@ importFileInput.addEventListener("change", function () {
 });
 
 // The shelf is the homepage (index.html#3 opens the store instead)
+// A share link (index.html?shelf=<id>): show an empty shelf while share.js fetches theirs,
+// instead of yours flashing up first
+if (new URLSearchParams(location.search).get("shelf")) {
+    visiting = { data: null };
+    owned = [];
+    layout = null;
+    homeEl.classList.add("visiting");
+    document.getElementById("home-title").textContent = "Loading shelf…";
+}
 if (!location.hash) goHome([]);

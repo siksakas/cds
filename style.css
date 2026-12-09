@@ -1033,3 +1033,29 @@ body.books-open .dig.records {
     border-radius: 8px;
     pointer-events: auto;
 }
+
+/* Looking at someone's shared shelf (shelves.js): their name as the title, the shelf's own
+   name under it, and Add / Go back instead of the menu */
+.visit-bar,
+.home.visiting .icon-menu,
+.home.visiting .edit-panel {
+    display: none !important;
+}
+
+.home.visiting .visit-bar {
+    display: flex !important;
+}
+
+.home-info .visit-note {
+    margin: -6px 0 14px;
+    font-size: 12px;
+    color: #8a877f;
+}
+
+/* Your name, under the list of shelves */
+.user-name-input {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    margin-top: 6px;
+}

@@ -1,5 +1,6 @@
 // Share links: "Share link" saves your shelf to Firebase (Firestore) and copies a link to it.
-// Opening a link (index.html?shelf=<id>) offers to add that shelf to yours.
+// Opening a link (index.html?shelf=<id>) shows that shelf in place of yours (shelves.js's
+// visitShelf), with buttons to add it to your shelves or go back to yours.
 // shelf.js does the saving and loading of the shelf itself (shelfData, loadShelfData).
 //
 // Each shared shelf is one document in the "shelves" collection: { shelf: "<the shelf as JSON>",
@@ -53,20 +54,13 @@ async function shareShelf() {
 async function openSharedShelf(id) {
     try {
         const found = await getDoc(doc(db, "shelves", id));
-        if (!found.exists()) {
-            alert("That shared shelf doesn't exist.");
-        } else {
-            const shared = JSON.parse(found.data().shelf);
-            const name = shared.name ? "“" + shared.name + "”" : "this shelf";
-            if (isShelf(shared) && confirm("Someone shared " + name + " with you. Add it to your shelves?")) {
-                addSharedShelf(shared); // shelves.js: a new shelf, next to yours
-            }
-        }
+        const shared = found.exists() ? JSON.parse(found.data().shelf) : null;
+        if (isShelf(shared)) visitShelf(shared);
+        else sharedShelfMissing("This link doesn't lead to a shelf. It may have been mistyped.");
     } catch (e) {
         console.error(e);
-        alert("Couldn't load the shared shelf.");
+        sharedShelfMissing("Couldn't load the shelf. Try again in a moment.");
     }
-    history.replaceState(null, "", location.pathname + location.hash);
 }
 
 if (configured) {
@@ -76,4 +70,5 @@ if (configured) {
 } else {
     shareButton.disabled = true;
     shareButton.title = "Add your Firebase config to firebase-config.js";
+    if (new URLSearchParams(location.search).get("shelf")) sharedShelfMissing("Shared shelves aren't set up on this site.");
 }

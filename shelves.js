@@ -44,8 +44,19 @@ function activeShelfName() {
     return shelfById(shelves.active).name;
 }
 
-// A shelf's records and arrangement: the one you're on from memory, the others from storage
+// A shelf's records and arrangement: the one you're on from memory, the others from storage.
+// While looking at someone's shared shelf, memory holds theirs, so yours comes from storage.
 function shelfContents(id) {
+    if (id === shelves.active && visiting) {
+        try {
+            return {
+                owned: JSON.parse(localStorage.getItem("dig_owned") || "[]"),
+                layout: JSON.parse(localStorage.getItem("dig_layout") || "null"),
+            };
+        } catch (e) {
+            return { owned: [], layout: null };
+        }
+    }
     if (id === shelves.active) return { owned: owned, layout: layout };
     try {
         return JSON.parse(localStorage.getItem("dig_shelf_" + id)) || { owned: [], layout: null };
@@ -89,7 +100,8 @@ function renameShelf(id, name) {
 
 // Add a shelf someone shared (from shelfData(), by file or link) as a new shelf of yours.
 // Its magazine covers are added to yours, and the magazines on it pointed at them.
-function addSharedShelf(data) {
+// `addCover` puts a cover we don't have yet into MAGAZINES and returns where it went.
+function sharedLayout(data, addCover) {
     const covers = Array.isArray(data.covers) ? data.covers : [];
     const copy = JSON.parse(JSON.stringify(data.layout));
     for (const thing of copy.things || []) {
@@ -102,8 +114,13 @@ function addSharedShelf(data) {
         const have = MAGAZINES.findIndex(function (m) {
             return m.cover === cover.cover;
         });
-        thing.cover = have >= 0 ? have : addMagazineCover(cover);
+        thing.cover = have >= 0 ? have : addCover(cover);
     }
+    return copy;
+}
+
+function addSharedShelf(data) {
+    const copy = sharedLayout(data, addMagazineCover);
     let name = typeof data.name === "string" && data.name.trim() ? data.name.trim() : "Shared shelf";
     newShelf(name.slice(0, NAME_LENGTH), { owned: data.owned, layout: copy });
 }
@@ -120,6 +137,7 @@ function allShelvesData() {
             return { id: shelf.id, name: shelf.name, owned: contents.owned, layout: contents.layout };
         }),
         covers: JSON.parse(localStorage.getItem("dig_covers") || "[]"),
+        username: userName(),
     };
 }
 
@@ -148,6 +166,7 @@ function loadAllShelvesData(data, question) {
     });
     localStorage.setItem("dig_shelves", JSON.stringify({ active: activeId, list: list }));
     localStorage.setItem("dig_covers", JSON.stringify(Array.isArray(data.covers) ? data.covers : []));
+    if (typeof data.username === "string" && data.username.trim()) localStorage.setItem("dig_username", data.username.trim());
     location.replace(location.pathname); // start over with them
     return true;
 }
@@ -244,3 +263,84 @@ document.getElementById("new-shelf").addEventListener("click", function () {
     const rows = shelfListEl.querySelectorAll(".shelf-row");
     startRenaming(rows[rows.length - 1], shelfById(id));
 });
+
+// ---------- Your name ----------
+// Set in the Shelves panel. Shelves you share say "<your name>'s shelf" (shelf.js's shelfData()).
+
+const userNameInput = document.getElementById("user-name");
+userNameInput.value = userName();
+
+function saveUserName() {
+    const name = userNameInput.value.trim().slice(0, NAME_LENGTH);
+    userNameInput.value = name;
+    if (name === userName()) return;
+    if (name) localStorage.setItem("dig_username", name);
+    else localStorage.removeItem("dig_username");
+    if (window.onShelfSaved) onShelfSaved(); // account.js keeps it with your shelves
+}
+userNameInput.addEventListener("change", saveUserName);
+userNameInput.addEventListener("keydown", function (event) {
+    if (event.key === "Enter") userNameInput.blur();
+});
+
+// ---------- Looking at someone's shared shelf ----------
+// share.js fetches it from a link and calls visitShelf(). It's shown in place of yours (which
+// stays safe in storage, see shelf.js's `visiting`) until you add it or go back to yours.
+
+const homeTitleEl = document.getElementById("home-title");
+const visitNoteEl = document.getElementById("visit-note");
+const keepSharedButton = document.getElementById("keep-shared");
+
+function sharedShelfTitle(data) {
+    const owner = typeof data.owner === "string" ? data.owner.trim() : "";
+    if (owner) return owner + "\u2019s shelf";
+    if (typeof data.name === "string" && data.name.trim()) return data.name.trim();
+    return "A shared shelf";
+}
+
+function visitShelf(data) {
+    const copy = sharedLayout(data, function (cover) {
+        MAGAZINES.push(cover); // only for now: not kept unless you add the shelf
+        return MAGAZINES.length - 1;
+    });
+    visiting = { data: data };
+    owned = Array.isArray(data.owned) ? data.owned : [];
+    layout = copy;
+    homeEl.classList.add("visiting");
+    homeTitleEl.textContent = sharedShelfTitle(data);
+    const name = typeof data.name === "string" ? data.name.trim() : "";
+    visitNoteEl.textContent = data.owner && name ? name : "";
+    visitNoteEl.hidden = !visitNoteEl.textContent;
+    keepSharedButton.hidden = false;
+    renderShelf([]);
+}
+
+// The link didn't lead to a shelf
+function sharedShelfMissing(text) {
+    homeTitleEl.textContent = "Shelf not found";
+    visitNoteEl.textContent = text;
+    visitNoteEl.hidden = false;
+    keepSharedButton.hidden = true;
+}
+
+function leaveSharedShelf() {
+    location.replace(location.pathname); // start over on your own shelf
+}
+
+// Add it as a new shelf of yours and go to it
+function keepSharedShelf() {
+    const data = visiting.data;
+    // Put yours back first: switching shelves puts away the one in memory
+    MAGAZINES.length = BUILT_IN_COVERS + JSON.parse(localStorage.getItem("dig_covers") || "[]").length;
+    owned = JSON.parse(localStorage.getItem("dig_owned") || "[]");
+    layout = JSON.parse(localStorage.getItem("dig_layout") || "null");
+    visiting = null;
+    homeEl.classList.remove("visiting");
+    homeTitleEl.textContent = "";
+    visitNoteEl.hidden = true;
+    history.replaceState(null, "", location.pathname + location.hash);
+    addSharedShelf(data);
+}
+
+keepSharedButton.addEventListener("click", keepSharedShelf);
+document.getElementById("leave-shared").addEventListener("click", leaveSharedShelf);
