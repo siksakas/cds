@@ -4,7 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>cd shelf</title>
-    <link rel="stylesheet" href="style.css" />
+    <!-- ?v=N makes browsers fetch fresh copies instead of mixing old cached files with new
+         ones. Raise it (here and on the scripts at the bottom) whenever you deploy. -->
+    <link rel="stylesheet" href="style.css?v=2" />
   </head>
   <body>
     <!-- The page opens on the shelf. Marking that before the store is even drawn means the
@@ -210,12 +212,12 @@
       </div>
     </section>
 
-    <script src="api.js"></script>
-    <script src="music.js"></script>
-    <script src="book.js"></script>
-    <script src="shelf.js"></script>
-    <script src="shelves.js"></script>
-    <script src="player.js"></script>
+    <script src="api.js?v=2"></script>
+    <script src="music.js?v=2"></script>
+    <script src="book.js?v=2"></script>
+    <script src="shelf.js?v=2"></script>
+    <script src="shelves.js?v=2"></script>
+    <script src="player.js?v=2"></script>
     <script type="importmap">
       {
         "imports": {
@@ -224,8 +226,8 @@
         }
       }
     </script>
-    <script type="module" src="shelf3d.js"></script>
-    <script type="module" src="share.js"></script>
-    <script type="module" src="account.js"></script>
+    <script type="module" src="shelf3d.js?v=2"></script>
+    <script type="module" src="share.js?v=2"></script>
+    <script type="module" src="account.js?v=2"></script>
   </body>
 </html>
