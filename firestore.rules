@@ -1,0 +1,29 @@
+rules_version = '2';
+
+// Shared shelves (share.js). Anyone with a link can read that one shelf, and anyone can share
+// a new one, but nobody can list them all, or change or delete one once it's shared.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /shelves/{id} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if request.resource.data.keys().hasOnly(['shelf', 'createdAt'])
+        && request.resource.data.shelf is string
+        && request.resource.data.shelf.size() < 900000
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // Your own shelf, while you're signed in with Google (account.js). Only you can read or
+    // change it.
+    match /users/{uid} {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['shelf', 'rev', 'updatedAt'])
+        && request.resource.data.shelf is string
+        && request.resource.data.shelf.size() < 900000
+        && request.resource.data.rev is string
+        && request.resource.data.updatedAt == request.time;
+    }
+  }
+}

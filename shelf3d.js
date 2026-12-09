@@ -36,6 +36,8 @@ const ROW_GAP = 27;     // from one shelf to the one below
 const LIFT = 3.2;       // how far a case rises when you point at it
 const PULL = 7;         // how far a picked case slides out toward you
 const DROP = 22;        // how high a newly bought case falls from
+const DROP_WAIT = 650;  // ms before the first new case falls: the store has slid away by then (style.css)
+const DROP_EACH = 160;  // ms between one new case falling and the next
 
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -644,6 +646,7 @@ let things = []; // every thing on the shelf, with how far it's lifted and pulle
 let shelves = [];  // the planks, top to bottom, so the chosen one can be lit up while editing
 let piles = [];    // every pile drawn: its shelf, where it starts, how wide, and its cases (for moving it)
 let shelfLength = 0;
+let shelfMin = 0, shelfMax = 0; // how far along the shelf piles and things can go (firstX, lastX)
 let shelfRows = 0;
 let tallest = CASE_H;
 
@@ -716,6 +719,8 @@ function drawShelf3d(items, justBought) {
     window.shelfSize = { length: length, needed: needed }; // so shelf.js can show and step the width
     const firstX = -length / 2 + 4; // where the first pile starts
     const lastX = length / 2 - 4;   // piles and things you move stay between firstX and this
+    shelfMin = firstX;
+    shelfMax = lastX;
     const backZ = -SHELF_D / 2 + LIP_D + 0.4; // everything is pushed back against the lip
     const restZ = backZ + CASE_D / 2;
 
@@ -733,18 +738,30 @@ function drawShelf3d(items, justBought) {
         holder.add(place(c));
         holder.position.set(x, shelfY, restZ);
         world.add(holder);
+        // Where it sits at rest, for picking it out by its spine on screen (nearestCase)
+        holder.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(holder);
 
-        // New ones start up in the air, each a little higher than the last, and fall into place
-        let drop = 0;
+        // New ones wait, out of sight, until the store has slid away. Then they appear up in
+        // the air and fall into place one after another.
+        let drop = 0, dropAt = 0;
         if (justBought.includes(record) && !reduceMotion) {
-            drop = DROP + newOnes * 8;
+            drop = DROP;
+            dropAt = performance.now() + DROP_WAIT + newOnes * DROP_EACH;
+            holder.visible = false;
             newOnes++;
         }
         const old = before[index] && recordKey(before[index].record) === recordKey(record) ? before[index] : null;
+        // Drawn again while still falling (a model finished loading, say): keep falling
+        if (old && old.drop > 0.01 && !drop) {
+            drop = old.drop;
+            dropAt = old.dropAt;
+            holder.visible = performance.now() >= dropAt;
+        }
         cases[index] = {
             group: holder, index: index, record: record, pile: pileInfo, flat: flat,
-            restX: x, restY: shelfY, restZ: restZ,
-            lift: old ? old.lift : 0, pull: old ? old.pull : 0, drop: drop,
+            restX: x, restY: shelfY, restZ: restZ, box: box,
+            lift: old ? old.lift : 0, pull: old ? old.pull : 0, drop: drop, dropAt: dropAt,
         };
         pileInfo.parts.push(cases[index]);
     }
@@ -860,6 +877,7 @@ function drawShelf3d(items, justBought) {
             group: holder, index: t, thing: thing, row: row,
             restX: holder.position.x, restY: -row * ROW_GAP, restZ: z, lift: 0, pull: 0,
             left: left, width: width, min: firstX, max: lastX,
+            box: new THREE.Box3().setFromObject(holder),
         };
         entry.parts = [entry]; // moved like a pile of one
         things.push(entry);
@@ -949,19 +967,31 @@ let hoveredThing = null; // the thing the pointer is over
 renderer.setAnimationLoop(function () {
     if (!document.body.classList.contains("at-home")) return; // the store is covering the shelf
 
-    // While editing, the shelf new piles go on is a little darker
+    // While editing, left-drag is for picking and moving, so the view turns with a right-drag
+    // (shift + right-drag slides it)
+    controls.mouseButtons.RIGHT = editing ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN;
+    controls.mouseButtons.MIDDLE = editing ? THREE.MOUSE.PAN : THREE.MOUSE.DOLLY;
+
+    // While editing, the shelf new piles go on is a little darker. While you're moving
+    // something, the shelf it will land on is.
+    const litRow = dragging && dragging.moved ? dragging.row + dragging.delta : targetShelf;
     shelves.forEach(function (plank, row) {
-        const material = editing && row === targetShelf ? shelfChosen : shelfWhite;
+        const material = editing && row === litRow ? shelfChosen : shelfWhite;
         for (const part of plank.children) part.material = material;
     });
 
+    const now = performance.now();
     for (const c of cases) {
+        if (!c) continue;
+        const held = dragging && dragging.moved && dragging.parts.includes(c);
         // Where this case wants to be. A case lying in a stack slides out a little when you
         // point at it, instead of lifting into the one above.
-        let liftGoal = c === hovered && !c.flat ? LIFT : 0;
-        if (dragging && dragging.item === c.pile) liftGoal = 1.2; // a pile you're moving is held up a little
+        // Picking whole piles: pointing at one case lifts its whole pile
+        const pointed = c === hovered || (editing && pickMode === "pile" && hovered && c.pile === hovered.pile);
+        let liftGoal = pointed && !c.flat ? LIFT : 0;
+        if (held) liftGoal = 1.2; // what you're moving is held up a little
         let pullGoal = editing && picked.includes(c.index) ? PULL : 0;
-        if (c === hovered && c.flat) pullGoal = Math.max(pullGoal, 3);
+        if (pointed && c.flat) pullGoal = Math.max(pullGoal, 3);
 
         // Move a fifth of the way there each frame: quick at first, then slowing down
         if (reduceMotion) {
@@ -970,17 +1000,22 @@ renderer.setAnimationLoop(function () {
         } else {
             c.lift += (liftGoal - c.lift) * 0.2;
             c.pull += (pullGoal - c.pull) * 0.2;
-            c.drop *= 0.85;
+            if (now >= c.dropAt) {
+                c.group.visible = true;
+                c.drop *= 0.88;
+            }
         }
 
-        c.group.position.y = c.restY + c.lift + c.drop;
+        c.group.position.x = c.restX + (held ? dragging.dx : 0);
+        c.group.position.y = c.restY + c.lift + c.drop + (held ? dragging.dy : 0);
         c.group.position.z = c.restZ + c.pull;
     }
 
     // Things move the same way: up when you point at them, out when they're picked
     for (const t of things) {
+        const held = dragging && dragging.moved && dragging.parts.includes(t);
         let liftGoal = t === hoveredThing ? 1.5 : 0;
-        if (dragging && dragging.item === t) liftGoal = 1.2; // held up a little while you move it
+        if (held) liftGoal = 1.2;
         const pullGoal = editing && pickedThings.includes(t.index) ? PULL : 0;
         if (reduceMotion) {
             t.lift = liftGoal;
@@ -989,68 +1024,118 @@ renderer.setAnimationLoop(function () {
             t.lift += (liftGoal - t.lift) * 0.2;
             t.pull += (pullGoal - t.pull) * 0.2;
         }
-        t.group.position.y = t.restY + t.lift;
+        t.group.position.x = t.restX + (held ? dragging.dx : 0);
+        t.group.position.y = t.restY + t.lift + (held ? dragging.dy : 0);
         t.group.position.z = t.restZ + t.pull;
     }
 
     controls.update();
     renderer.render(scene, camera);
+    frameHovered();
 });
 
 // ---------- Pointing and clicking ----------
+//
+// Cases are thin, so finding the one under the pointer is forgiving: the clear plastic is
+// looked through (it's see-through, and a picked case pulled out in front would otherwise
+// block its neighbours), and if the pointer isn't right on a case, the nearest spine on
+// screen within FORGIVE pixels counts.
 
 const raycaster = new THREE.Raycaster();
+const FORGIVE = 18; // px
 
-// Which case is under the pointer, or null
-function caseAt(event) {
+// Point the raycaster from the camera through the pointer
+function aim(event) {
     const rect = canvas.getBoundingClientRect();
-    // The pointer's position on the canvas, from -1 to 1 each way
-    const pointer = new THREE.Vector2(
+    raycaster.setFromCamera(new THREE.Vector2(
         ((event.clientX - rect.left) / rect.width) * 2 - 1,
         -((event.clientY - rect.top) / rect.height) * 2 + 1
-    );
-    // Shoot a ray from the camera through the pointer, and see what it hits first
-    raycaster.setFromCamera(pointer, camera);
-    const hits = raycaster.intersectObjects(world.children, true);
-    if (hits.length === 0) return null;
-    const index = hits[0].object.parent.userData.index; // each part's parent is its case
-    if (index === undefined) return null; // hit the shelf, not a case
-    return cases[index];
+    ), camera);
 }
 
-// Which thing is under the pointer, or null
-function thingAt(event) {
-    const rect = canvas.getBoundingClientRect();
-    const pointer = new THREE.Vector2(
-        ((event.clientX - rect.left) / rect.width) * 2 - 1,
-        -((event.clientY - rect.top) / rect.height) * 2 + 1
-    );
-    raycaster.setFromCamera(pointer, camera);
-    const hits = raycaster.intersectObjects(world.children, true);
-    if (hits.length === 0) return null;
-    // A model is made of many small parts inside each other: go up from the part that
-    // was hit until we reach the holder, which knows which thing it is
-    let part = hits[0].object;
-    while (part && part.userData.thing === undefined) part = part.parent;
-    if (!part) return null; // hit a case or the shelf, not a thing
-    for (const t of things) {
-        if (t.index === part.userData.thing) return t;
+// Did the ray hit see-through plastic?
+function isClear(hit) {
+    const m = hit.object.material;
+    const material = Array.isArray(m) ? m[hit.face ? hit.face.materialIndex : 0] : m;
+    return Boolean(material && material.transparent);
+}
+
+// What a part belongs to: { case }, { thing } or { shelf }, or null
+function ownerOf(object) {
+    for (let o = object; o; o = o.parent) {
+        if (o.userData.index !== undefined) return cases[o.userData.index] ? { case: cases[o.userData.index] } : null;
+        if (o.userData.thing !== undefined) {
+            for (const t of things) {
+                if (t.index === o.userData.thing) return { thing: t };
+            }
+            return null;
+        }
+        if (o.userData.shelf !== undefined) return { shelf: o.userData.shelf };
     }
     return null;
 }
 
-// Which shelf is under the pointer (0 is the top one), or null
-function shelfAt(event) {
+// A point in the scene, in page pixels
+const scratch = new THREE.Vector3();
+function toScreen(x, y, z, rect) {
+    scratch.set(x, y, z).project(camera);
+    return { x: rect.left + (scratch.x + 1) / 2 * rect.width, y: rect.top + (1 - scratch.y) / 2 * rect.height };
+}
+
+// Where an entry (case or thing) is on screen now: the box around the front of it
+function frontOnScreen(entry, rect) {
+    const b = entry.box, g = entry.group.position;
+    const ox = g.x - entry.restX, oy = g.y - entry.restY, oz = g.z - entry.restZ;
+    let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+    for (const x of [b.min.x, b.max.x]) {
+        for (const y of [b.min.y, b.max.y]) {
+            const p = toScreen(x + ox, y + oy, b.max.z + oz, rect);
+            left = Math.min(left, p.x);
+            right = Math.max(right, p.x);
+            top = Math.min(top, p.y);
+            bottom = Math.max(bottom, p.y);
+        }
+    }
+    return { left: left, right: right, top: top, bottom: bottom };
+}
+
+// The case whose spine is nearest the pointer on screen, if one is within FORGIVE pixels
+function nearestCase(event) {
     const rect = canvas.getBoundingClientRect();
-    const pointer = new THREE.Vector2(
-        ((event.clientX - rect.left) / rect.width) * 2 - 1,
-        -((event.clientY - rect.top) / rect.height) * 2 + 1
-    );
-    raycaster.setFromCamera(pointer, camera);
+    const px = event.clientX, py = event.clientY;
+    let best = null, bestGap = FORGIVE, bestOff = Infinity;
+    for (const c of cases) {
+        if (!c || !c.box) continue;
+        const r = frontOnScreen(c, rect);
+        const gap = Math.hypot(Math.max(r.left - px, 0, px - r.right), Math.max(r.top - py, 0, py - r.bottom));
+        const off = Math.abs(px - (r.left + r.right) / 2); // inside several? the most centred wins
+        if (gap < bestGap || (gap === bestGap && off < bestOff)) {
+            best = c;
+            bestGap = gap;
+            bestOff = off;
+        }
+    }
+    return best;
+}
+
+// What's under the pointer: { case }, { thing }, { shelf } or null
+function whatsAt(event) {
+    aim(event);
     const hits = raycaster.intersectObjects(world.children, true);
-    if (hits.length === 0) return null;
-    const row = hits[0].object.userData.shelf;
-    return row === undefined ? null : row;
+    let shelf = null;
+    for (const hit of hits) {
+        if (isClear(hit)) continue;
+        const owner = ownerOf(hit.object);
+        if (!owner) continue;
+        if (owner.shelf !== undefined) {
+            shelf = owner.shelf;
+            break;
+        }
+        return owner;
+    }
+    const c = nearestCase(event);
+    if (c) return { case: c };
+    return shelf === null ? null : { shelf: shelf };
 }
 
 // While you're dragging to turn the view, cases don't lift
@@ -1059,40 +1144,322 @@ controls.addEventListener("start", function () {
     turning = true;
     hovered = null;
     hoveredThing = null;
+    hideTip();
 });
 controls.addEventListener("end", function () {
     turning = false;
 });
 
-// ---------- Moving piles and things ----------
-//
-// While editing, press on a case or a thing and drag sideways to slide it (a case brings its
-// whole pile) along the shelf. They go right through each other. A press that doesn't move is
-// still a click, which picks it. shelf.js keeps where each one is, in pile.x and thing.x.
-//
-// A pile (from `piles`) or a thing (from `things`) is moved the same way: each has its shelf
-// (row), where it starts (left), its width, how far it can go (min, max), and its parts, which
-// each have a group to slide and where that group rests (restX).
+// ---------- A label by the pointer ----------
+// Says what you're pointing at, and what pressing or dragging it will do.
 
-let dragging = null; // { item, z, startX, newLeft, from, moved }
+const roomEl = canvas.parentElement;
+const tip = document.createElement("div");
+tip.className = "shelf-tip";
+tip.setAttribute("aria-hidden", "true"); // the hidden list of buttons already says all this
+roomEl.appendChild(tip);
 
-// Where along the shelf (x) the pointer is, on a wall through the cases' spines
-const spineWall = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
-function shelfXAt(event, z) {
-    const rect = canvas.getBoundingClientRect();
-    const pointer = new THREE.Vector2(
-        ((event.clientX - rect.left) / rect.width) * 2 - 1,
-        -((event.clientY - rect.top) / rect.height) * 2 + 1
-    );
-    raycaster.setFromCamera(pointer, camera);
-    spineWall.constant = -z;
-    const hit = raycaster.ray.intersectPlane(spineWall, new THREE.Vector3());
-    return hit ? hit.x : null;
+function showTip(event, title, hint) {
+    const rect = roomEl.getBoundingClientRect();
+    tip.innerHTML = "";
+    const name = document.createElement("strong");
+    name.textContent = title;
+    tip.appendChild(name);
+    if (hint) {
+        const small = document.createElement("small");
+        small.textContent = hint;
+        tip.appendChild(small);
+    }
+    tip.style.left = event.clientX - rect.left + "px";
+    tip.style.top = event.clientY - rect.top + "px";
+    tip.classList.add("show");
 }
 
-// Slide a pile or thing so it starts at `left` (only on screen, until it's let go)
-function showItemAt(item, left) {
-    for (const part of item.parts) part.group.position.x = part.restX + left - item.left;
+function hideTip() {
+    tip.classList.remove("show");
+}
+
+function describe(event, what) {
+    if (what && what.case) {
+        const c = what.case;
+        const name = c.record.title + " · " + (c.record.artist || c.record.author || "");
+        if (!editing) return showTip(event, name, "Click to play");
+        const n = picked.length + pickedThings.length;
+        if (pickMode === "pile") {
+            const count = c.pile.parts.length;
+            const pileName = count > 1 ? "Pile of " + count : name;
+            if (picked.includes(c.index)) {
+                return showTip(event, pileName, n > count ? "Drag to move the " + n + " picked · click to unpick" : "Drag to move it · click to unpick");
+            }
+            return showTip(event, pileName, "Click to pick the pile · drag to move it");
+        }
+        if (picked.includes(c.index)) {
+            return showTip(event, name, n > 1 ? "Drag to move the " + n + " picked · click to unpick" : "Drag to move it · click to unpick");
+        }
+        return showTip(event, name, "Click to pick · drag to move its pile");
+    }
+    if (what && what.thing && !editing) return showTip(event, thingName(what.thing.thing));
+    if (what && what.thing && editing) {
+        const n = picked.length + pickedThings.length;
+        const picked1 = pickedThings.includes(what.thing.index);
+        return showTip(event, thingName(what.thing.thing), picked1 && n > 1 ? "Drag to move the " + n + " picked" : "Click to pick · drag to move");
+    }
+    hideTip();
+}
+
+// ---------- Corner brackets around what you're pointing at ----------
+// Four corners, like a camera's focus frame, drawn over the canvas around the hovered case
+// (its whole pile when picking whole piles) or thing. They follow it every frame, so they
+// rise with it, and glide from one thing to the next.
+
+const frameEl = document.createElement("div");
+frameEl.className = "shelf-frame";
+frameEl.setAttribute("aria-hidden", "true");
+for (const corner of ["tl", "tr", "bl", "br"]) {
+    const span = document.createElement("span");
+    span.className = corner;
+    frameEl.appendChild(span);
+}
+roomEl.appendChild(frameEl);
+
+const FRAME_PAD = 5; // px of space between the thing and its corners
+let frameNow = null;  // where the frame is drawn: { left, top, right, bottom } in room pixels
+
+// The corners of every part of an entry (case or thing), in its holder's own space, so the
+// frame hugs the real shape (a leaning case, a tipped magazine, a model) instead of a loose
+// box around it. Worked out the first time it's needed, then kept.
+function hullOf(entry) {
+    if (entry.hull) return entry.hull;
+    const holder = entry.group;
+    holder.updateMatrixWorld(true);
+    const toHolder = holder.matrixWorld.clone().invert();
+    const points = [];
+    holder.traverse(function (part) {
+        if (!part.isMesh || !part.geometry) return;
+        if (!part.geometry.boundingBox) part.geometry.computeBoundingBox();
+        const b = part.geometry.boundingBox;
+        for (const x of [b.min.x, b.max.x]) {
+            for (const y of [b.min.y, b.max.y]) {
+                for (const z of [b.min.z, b.max.z]) {
+                    points.push(new THREE.Vector3(x, y, z).applyMatrix4(part.matrixWorld).applyMatrix4(toHolder));
+                }
+            }
+        }
+    });
+    entry.hull = points;
+    return points;
+}
+
+// Where an entry is on screen now, added to `out` (page pixels)
+function boxOnScreen(entry, rect, out) {
+    const matrix = entry.group.matrixWorld; // up to date: the frame is drawn just after rendering
+    for (const point of hullOf(entry)) {
+        scratch.copy(point).applyMatrix4(matrix).project(camera);
+        const x = rect.left + (scratch.x + 1) / 2 * rect.width;
+        const y = rect.top + (1 - scratch.y) / 2 * rect.height;
+        out.left = Math.min(out.left, x);
+        out.right = Math.max(out.right, x);
+        out.top = Math.min(out.top, y);
+        out.bottom = Math.max(out.bottom, y);
+    }
+    return out;
+}
+
+function frameHovered() {
+    let entries = [];
+    if (!dragging && !marquee) {
+        if (hovered) entries = editing && pickMode === "pile" ? hovered.pile.parts : [hovered];
+        else if (hoveredThing) entries = [hoveredThing];
+    }
+    if (entries.length === 0) {
+        frameEl.classList.remove("show");
+        frameNow = null; // next time, it starts right where it's needed instead of gliding in
+        return;
+    }
+    const rect = canvas.getBoundingClientRect();
+    const room = roomEl.getBoundingClientRect();
+    const box = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+    for (const e of entries) boxOnScreen(e, rect, box);
+    if (box.left === Infinity) return;
+    const goal = {
+        left: box.left - room.left - FRAME_PAD, right: box.right - room.left + FRAME_PAD,
+        top: box.top - room.top - FRAME_PAD, bottom: box.bottom - room.top + FRAME_PAD,
+    };
+    if (!frameNow || reduceMotion) frameNow = goal;
+    else for (const k in goal) frameNow[k] += (goal[k] - frameNow[k]) * 0.35;
+    frameEl.style.transform = "translate(" + frameNow.left + "px, " + frameNow.top + "px)";
+    frameEl.style.width = frameNow.right - frameNow.left + "px";
+    frameEl.style.height = frameNow.bottom - frameNow.top + "px";
+    frameEl.classList.add("show");
+}
+
+// ---------- Moving piles and things ----------
+//
+// While editing, press on a case or a thing and drag to move it: sideways along the shelf, or
+// up and down onto another shelf. Pressing an unpicked case moves its whole pile. Pressing a
+// picked one moves everything picked: the picked CDs come out of their piles and become one
+// pile where you let go. A press that doesn't move is still a click, which picks it.
+// Dragging on an empty spot draws a box: everything in it gets picked.
+//
+// shelf.js keeps where everything is, in pile.x and thing.x (from shelfMin) and thing.shelf.
+
+let dragging = null; // { entry, pile, parts, z, start, left, right, row, minRow, maxRow, dx, dy, delta, from, moved }
+let marquee = null;  // { from, add, el }
+
+// Where the pointer is, on a wall across the shelves at depth z
+const wall = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+function pointOnWall(event, z) {
+    aim(event);
+    wall.constant = -z;
+    return raycaster.ray.intersectPlane(wall, new THREE.Vector3());
+}
+
+function rowOf(entry) {
+    return entry.thing ? entry.row : entry.pile.row;
+}
+
+// Everything picked: the picked cases and the picked things
+function pickedParts() {
+    const parts = [];
+    for (const c of cases) {
+        if (c && picked.includes(c.index)) parts.push(c);
+    }
+    for (const t of things) {
+        if (pickedThings.includes(t.index)) parts.push(t);
+    }
+    return parts;
+}
+
+function startDrag(entry, event) {
+    const isPicked = entry.thing ? pickedThings.includes(entry.index) : picked.includes(entry.index);
+    let parts, pile = null;
+    if (isPicked) parts = pickedParts();
+    else if (entry.thing) parts = [entry];
+    else {
+        pile = entry.pile;
+        parts = pile.parts;
+    }
+    let left = Infinity, right = -Infinity, minRow = Infinity, maxRow = -Infinity;
+    for (const p of parts) {
+        const l = p.thing ? p.left : p.box.min.x;
+        const r = p.thing ? p.left + p.width : p.box.max.x;
+        left = Math.min(left, l);
+        right = Math.max(right, r);
+        minRow = Math.min(minRow, rowOf(p));
+        maxRow = Math.max(maxRow, rowOf(p));
+    }
+    if (pile) {
+        left = pile.left;
+        right = pile.left + pile.width;
+    }
+    const start = pointOnWall(event, entry.restZ);
+    if (!start) return false;
+    dragging = {
+        entry: entry, pile: pile, parts: parts, z: entry.restZ, start: start,
+        left: left, right: right, row: rowOf(entry), minRow: minRow, maxRow: maxRow,
+        dx: 0, dy: 0, delta: 0, from: { x: event.clientX, y: event.clientY }, moved: false,
+    };
+    return true;
+}
+
+function clamp(n, low, high) {
+    return Math.max(low, Math.min(n, high));
+}
+
+function dragTo(event) {
+    const d = dragging;
+    if (Math.abs(event.clientX - d.from.x) + Math.abs(event.clientY - d.from.y) > 5) d.moved = true;
+    if (!d.moved) return;
+    const p = pointOnWall(event, d.z);
+    if (!p) return;
+    d.dx = clamp(p.x - d.start.x, shelfMin - d.left, Math.max(shelfMin - d.left, shelfMax - d.right));
+    d.delta = clamp(Math.round(-(p.y - d.start.y) / ROW_GAP), -d.minRow, shelves.length - 1 - d.maxRow);
+    d.dy = -d.delta * ROW_GAP;
+
+    const what = d.pile ? "Pile of " + d.pile.parts.length : d.parts.length > 1 ? d.parts.length + " picked" : d.entry.thing ? thingName(d.entry.thing) : d.entry.record.title;
+    showTip(event, what, "Shelf " + (d.row + d.delta + 1) + " of " + shelves.length);
+}
+
+// Keep each shelf's piles in order, left to right (new records join the last one)
+function sortPiles(shelf) {
+    shelf.piles.sort(function (a, b) {
+        return a.x + pileWidth(a.style, a.records.length) / 2 - (b.x + pileWidth(b.style, b.records.length) / 2);
+    });
+}
+
+// Let go of what you're moving: remember where it all is now, then save and draw again
+function drop(d) {
+    // Every pile keeps where it is now, so only what you moved moves
+    for (const p of piles) p.pile.x = p.left - shelfMin;
+
+    if (d.pile) {
+        const to = layout.shelves[d.pile.row + d.delta];
+        const from = layout.shelves[d.pile.row];
+        if (to !== from) {
+            from.piles.splice(from.piles.indexOf(d.pile.pile), 1);
+            to.piles.push(d.pile.pile);
+        }
+        d.pile.pile.x = d.pile.left + d.dx - shelfMin;
+    } else {
+        const movedCases = [];
+        for (const part of d.parts) {
+            if (part.thing) {
+                part.thing.x = part.left + d.dx - shelfMin;
+                part.thing.shelf = part.row + d.delta;
+            } else {
+                movedCases.push(part);
+            }
+        }
+        if (movedCases.length) {
+            // In shelf order: top shelf first, then left to right
+            movedCases.sort(function (a, b) {
+                return a.pile.row - b.pile.row || a.restX - b.restX;
+            });
+            const keys = movedCases.map(function (c) {
+                return recordKey(c.record);
+            });
+            const sources = new Set(movedCases.map(function (c) {
+                return c.pile;
+            }));
+            const only = sources.size === 1 ? movedCases[0].pile : null;
+            // Are they all whole piles? Then each pile moves as it is, keeping its style
+            let wholePiles = true;
+            sources.forEach(function (pile) {
+                for (const part of pile.parts) {
+                    if (!movedCases.includes(part)) wholePiles = false;
+                }
+            });
+            const row = (d.entry.thing ? rowOf(movedCases[0]) : rowOf(d.entry)) + d.delta;
+            let left = Infinity;
+            for (const c of movedCases) left = Math.min(left, c.box.min.x);
+            left += d.dx;
+            if (wholePiles) {
+                sources.forEach(function (info) {
+                    const from = layout.shelves[info.row], to = layout.shelves[info.row + d.delta];
+                    if (to !== from) {
+                        from.piles.splice(from.piles.indexOf(info.pile), 1);
+                        to.piles.push(info.pile);
+                    }
+                    info.pile.x = info.left + d.dx - shelfMin;
+                });
+            } else {
+                // Out of their piles, into a new one (in the style of their pile, if they all came from one)
+                for (const shelf of layout.shelves) {
+                    for (const pile of shelf.piles) {
+                        pile.records = pile.records.filter(function (key) {
+                            return !keys.includes(key);
+                        });
+                    }
+                }
+                const style = only ? only.pile.style : "upright";
+                left = Math.max(shelfMin, Math.min(left, shelfMax - pileWidth(style, keys.length)));
+                layout.shelves[row].piles.push({ style: style, records: keys, x: left - shelfMin });
+            }
+        }
+    }
+    for (const shelf of layout.shelves) sortPiles(shelf);
+    renderShelf([]); // shelf.js: tidies away empty piles, saves the layout and draws the shelf again
+    showPicked();
 }
 
 // Remember where some piles and things are now, with the ones in `newLefts` (a Map from
@@ -1105,16 +1472,12 @@ function placeItems(newLefts) {
     });
     rows.forEach(function (row) {
         // Every pile on the shelf keeps where it is now, so only the moved ones move
-        const shelf = layout.shelves[row];
         for (const p of piles) {
             if (p.row !== row) continue;
             const left = newLefts.has(p) ? newLefts.get(p) : p.left;
             p.pile.x = left - p.min;
         }
-        // Keep them in order left to right (new records join the last one)
-        shelf.piles.sort(function (a, b) {
-            return a.x + pileWidth(a.style, a.records.length) / 2 - (b.x + pileWidth(b.style, b.records.length) / 2);
-        });
+        sortPiles(layout.shelves[row]);
     });
     renderShelf([]); // shelf.js: saves the layout and draws the shelf again
     showPicked();
@@ -1135,8 +1498,7 @@ function nudgePile(index, by) {
 }
 window.nudgePile = nudgePile;
 
-// The ‹ › Move buttons and the arrow keys (shelf.js) move what's picked: the picked CDs'
-// piles, and the picked things
+// The arrow keys (shelf.js) move what's picked: the picked CDs' piles, and the picked things
 function nudgePicked(by) {
     const items = [];
     for (const index of picked) {
@@ -1150,70 +1512,140 @@ function nudgePicked(by) {
 }
 window.nudgePicked = nudgePicked;
 
+// ---------- Box select ----------
+
+const marqueeEl = document.createElement("div");
+marqueeEl.className = "shelf-marquee";
+marqueeEl.hidden = true;
+roomEl.appendChild(marqueeEl);
+
+function marqueeRect(event) {
+    const m = marquee;
+    return {
+        left: Math.min(m.from.x, event.clientX), right: Math.max(m.from.x, event.clientX),
+        top: Math.min(m.from.y, event.clientY), bottom: Math.max(m.from.y, event.clientY),
+    };
+}
+
+function drawMarquee(event) {
+    const r = marqueeRect(event);
+    const room = roomEl.getBoundingClientRect();
+    marqueeEl.style.left = r.left - room.left + "px";
+    marqueeEl.style.top = r.top - room.top + "px";
+    marqueeEl.style.width = r.right - r.left + "px";
+    marqueeEl.style.height = r.bottom - r.top + "px";
+    marqueeEl.hidden = false;
+}
+
+// Pick everything whose front is mostly inside the box
+function finishMarquee(event) {
+    const r = marqueeRect(event);
+    const rect = canvas.getBoundingClientRect();
+    function inside(entry) {
+        const f = frontOnScreen(entry, rect);
+        const x = (f.left + f.right) / 2, y = (f.top + f.bottom) / 2;
+        return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    }
+    const newPicked = marquee.add ? picked.slice() : [];
+    const newThings = marquee.add ? pickedThings.slice() : [];
+    for (const c of cases) {
+        if (!c || !inside(c)) continue;
+        // Picking whole piles: one case in the box brings its whole pile
+        const group = pickMode === "pile" ? c.pile.parts : [c];
+        for (const p of group) {
+            if (!newPicked.includes(p.index)) newPicked.push(p.index);
+        }
+    }
+    for (const t of things) {
+        if (inside(t) && !newThings.includes(t.index)) newThings.push(t.index);
+    }
+    setPicked(newPicked, newThings); // shelf.js
+}
+
+// ---------- Pressing, dragging and letting go ----------
+
 // Capture: runs before OrbitControls sees the press, so the view doesn't turn while moving
 canvas.addEventListener(
     "pointerdown",
     function (event) {
         if (!editing || event.button !== 0) return;
-        const c = caseAt(event);
-        const item = c ? c.pile : thingAt(event);
-        if (!item) return;
-        const z = c ? c.restZ : item.restZ;
-        const x = shelfXAt(event, z);
-        if (x === null) return;
+        const what = whatsAt(event);
+        const entry = what && (what.case || what.thing);
+        if (entry) {
+            if (!startDrag(entry, event)) return;
+        } else {
+            // On a touch screen, a drag on an empty spot still turns the view
+            if (event.pointerType === "touch") return;
+            marquee = { from: { x: event.clientX, y: event.clientY }, add: event.shiftKey || event.metaKey || event.ctrlKey, moved: false };
+        }
+        hideTip();
         controls.enabled = false;
         canvas.setPointerCapture(event.pointerId);
-        dragging = { item: item, z: z, startX: x, newLeft: item.left, from: { x: event.clientX, y: event.clientY }, moved: false };
     },
     { capture: true }
 );
 
-function stopDragging() {
-    if (!dragging) return;
-    const d = dragging;
-    dragging = null;
+function letGo(event) {
+    if (marquee) {
+        if (marquee.moved && event.type === "pointerup") finishMarquee(event);
+        marquee = null;
+        marqueeEl.hidden = true;
+    }
+    if (dragging) {
+        const d = dragging;
+        dragging = null;
+        if (d.moved && event.type === "pointerup" && (d.dx !== 0 || d.delta !== 0)) drop(d);
+        hideTip();
+    }
     controls.enabled = true;
-    if (d.moved) placeItems(new Map([[d.item, d.newLeft]]));
-    else showItemAt(d.item, d.item.left);
 }
-canvas.addEventListener("pointerup", stopDragging);
-canvas.addEventListener("pointercancel", stopDragging);
+canvas.addEventListener("pointerup", letGo);
+canvas.addEventListener("pointercancel", letGo);
 
 canvas.addEventListener("pointermove", function (event) {
     if (dragging) {
-        const d = dragging;
-        if (Math.abs(event.clientX - d.from.x) + Math.abs(event.clientY - d.from.y) > 5) d.moved = true;
-        const x = shelfXAt(event, d.z);
-        if (d.moved && x !== null) {
-            const item = d.item;
-            d.newLeft = Math.max(item.min, Math.min(item.left + x - d.startX, item.max - item.width));
-            showItemAt(item, d.newLeft);
-        }
+        dragTo(event);
         hovered = null;
         hoveredThing = null;
         canvas.style.cursor = "grabbing";
         return;
     }
-    if (!turning) {
-        hovered = caseAt(event);
-        hoveredThing = editing ? thingAt(event) : null; // things only react while editing
+    if (marquee) {
+        if (Math.abs(event.clientX - marquee.from.x) + Math.abs(event.clientY - marquee.from.y) > 5) marquee.moved = true;
+        if (marquee.moved) drawMarquee(event);
+        hovered = null;
+        hoveredThing = null;
+        canvas.style.cursor = "crosshair";
+        return;
     }
-    if (turning) canvas.style.cursor = "grabbing";
-    else if (editing && (hovered || hoveredThing)) canvas.style.cursor = "ew-resize"; // press and drag to move it
-    else if (hovered || hoveredThing || (editing && shelfAt(event) !== null)) canvas.style.cursor = "pointer";
+    if (turning) {
+        canvas.style.cursor = "grabbing";
+        return;
+    }
+    // Only react to the pointer while it's not held down (a button held is turning the view)
+    const what = event.buttons ? null : whatsAt(event);
+    hovered = what && what.case ? what.case : null;
+    hoveredThing = what && what.thing ? what.thing : null;
+    describe(event, what);
+
+    if (editing && (hovered || hoveredThing)) canvas.style.cursor = "grab"; // press and drag to move it
+    else if (editing) canvas.style.cursor = what && what.shelf !== undefined ? "pointer" : "crosshair";
+    else if (hovered) canvas.style.cursor = "pointer";
     else canvas.style.cursor = "grab";
 });
 
 canvas.addEventListener("pointerleave", function () {
     hovered = null;
     hoveredThing = null;
+    hideTip();
 });
 
-// While editing, clicking a case or a thing picks it, and clicking a shelf chooses it for new piles.
-// Otherwise clicking a CD plays it (player.js).
-// A drag to turn the view isn't a click,
-// so check the pointer barely moved between pressing and letting go.
+// While editing, clicking a case or a thing picks it (shift-click picks a run of CDs in one
+// pile, double-click its whole pile), clicking a shelf chooses it for new piles, and clicking
+// an empty spot unpicks everything. Otherwise clicking a CD plays it (player.js).
+// A drag isn't a click, so check the pointer barely moved between pressing and letting go.
 let pressedAt = null;
+let anchor = null; // the last case clicked, for shift-click
 canvas.addEventListener("pointerdown", function (event) {
     pressedAt = { x: event.clientX, y: event.clientY };
 });
@@ -1221,21 +1653,65 @@ canvas.addEventListener("click", function (event) {
     if (!pressedAt) return;
     const moved = Math.abs(event.clientX - pressedAt.x) + Math.abs(event.clientY - pressedAt.y);
     if (moved > 5) return;
-    const c = caseAt(event);
-    if (c) {
-        if (editing) togglePick(c.index); // in shelf.js
-        else playRecord(owned[c.index]); // player.js
-        return;
-    }
-    if (editing) {
-        const t = thingAt(event);
-        if (t) {
-            toggleThingPick(t.index); // in shelf.js
+    const what = whatsAt(event);
+    if (what && what.case) {
+        const c = what.case;
+        if (!editing) {
+            playRecord(owned[c.index]); // player.js
             return;
         }
-        const row = shelfAt(event);
-        if (row !== null) chooseShelf(row); // in shelf.js
+        const from = anchor !== null ? cases[anchor] : null;
+        if (pickMode === "pile") {
+            // The whole pile: unpick it if it's all picked, or else pick all of it
+            const all = c.pile.parts.map(function (p) {
+                return p.index;
+            });
+            const allPicked = all.every(function (i) {
+                return picked.includes(i);
+            });
+            setPicked(allPicked ? picked.filter(function (i) {
+                return !all.includes(i);
+            }) : picked.concat(all.filter(function (i) {
+                return !picked.includes(i);
+            })), pickedThings);
+        } else if (event.shiftKey && from && from.pile === c.pile && from !== c) {
+            // Everything between the last one clicked and this one
+            const order = c.pile.parts;
+            const a = order.indexOf(from), b = order.indexOf(c);
+            const run = order.slice(Math.min(a, b), Math.max(a, b) + 1).map(function (p) {
+                return p.index;
+            });
+            setPicked(picked.concat(run.filter(function (i) {
+                return !picked.includes(i);
+            })), pickedThings);
+        } else {
+            togglePick(c.index); // in shelf.js
+        }
+        anchor = c.index;
+        describe(event, what);
+        return;
     }
+    if (!editing) return;
+    if (what && what.thing) {
+        toggleThingPick(what.thing.index); // in shelf.js
+        describe(event, what);
+        return;
+    }
+    if (what && what.shelf !== undefined) chooseShelf(what.shelf); // in shelf.js
+    else setPicked([], []);
+});
+
+// Double-click a case to pick its whole pile
+canvas.addEventListener("dblclick", function (event) {
+    if (!editing) return;
+    const what = whatsAt(event);
+    if (!what || !what.case) return;
+    const all = what.case.pile.parts.map(function (p) {
+        return p.index;
+    });
+    setPicked(picked.concat(all.filter(function (i) {
+        return !picked.includes(i);
+    })), pickedThings);
 });
 
 // Tabbing through the hidden list of buttons lifts the matching case or thing
