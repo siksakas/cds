@@ -633,6 +633,8 @@ body.books-open .dig.records {
 }
 
 .player.open {
+    pointer-events: auto; /* click the card to stop the music (player.js) */
+    cursor: pointer;
     transform: none;
     visibility: visible;
     transition: transform 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.1);
@@ -655,12 +657,58 @@ body.books-open .dig.records {
 
 .player-cover {
     flex: none;
-    width: 96px;
-    height: 96px;
+    width: 80px;
+    height: 80px;
     border-radius: 4px;
     object-fit: cover;
     background: #efeee9;
-    box-shadow: 0 8px 24px rgba(29, 28, 26, 0.18);
+    box-shadow: 0 2px 8px rgba(29, 28, 26, 0.12);
+}
+
+/* The card itself, with an X in its top right corner */
+.player {
+    padding: 14px 40px 14px 14px;
+    border: 1px solid #e8e5dd;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.92);
+    box-shadow: 0 10px 30px rgba(29, 28, 26, 0.1);
+}
+
+.player-close {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: #9a978f;
+    cursor: pointer;
+}
+
+.player-close svg {
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+}
+
+.player-close:hover,
+.player-close:focus-visible,
+.player.open:hover .player-close {
+    background: #efeee9;
+    color: #1d1c1a;
+}
+
+.player-close:focus-visible {
+    outline: 2px solid #8a7a5e;
+    outline-offset: 2px;
 }
 
 .player-text {
@@ -794,4 +842,194 @@ body.books-open .dig.records {
 
 .home-info .cover-status:empty {
     display: none;
+}
+
+/* The label by the pointer on the 3D shelf (shelf3d.js) */
+.shelf-tip {
+    position: absolute;
+    z-index: 2;
+    max-width: 260px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: rgba(29, 28, 26, 0.9);
+    color: #fff;
+    font: 12px/1.35 -apple-system, "Helvetica Neue", Arial, sans-serif;
+    pointer-events: none;
+    transform: translate(14px, 16px);
+    opacity: 0;
+    transition: opacity 0.12s;
+}
+
+.shelf-tip.show {
+    opacity: 1;
+}
+
+.shelf-tip strong,
+.shelf-tip small {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.shelf-tip strong {
+    font-weight: 600;
+}
+
+.shelf-tip small {
+    font-size: 11px;
+    opacity: 0.7;
+}
+
+/* The box you draw to pick several things at once */
+.shelf-marquee {
+    position: absolute;
+    z-index: 2;
+    border: 1px solid #8a7a5e;
+    border-radius: 3px;
+    background: rgba(184, 166, 138, 0.16);
+    pointer-events: none;
+}
+
+.shelf-marquee[hidden] {
+    display: none;
+}
+
+.edit-hint {
+    margin-top: 4px !important;
+    line-height: 1.5 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .shelf-tip {
+        transition: none;
+    }
+}
+
+/* Single CDs / Whole piles: the chosen one is filled in */
+.home-actions.pick-mode button[aria-pressed="true"] {
+    background: #1d1c1a;
+    color: #fff;
+    box-shadow: none;
+}
+
+/* Corner brackets around what you're pointing at on the 3D shelf (shelf3d.js) */
+.shelf-frame {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 2;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.15s;
+}
+
+.shelf-frame.show {
+    opacity: 0.5;
+}
+
+.shelf-frame span {
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    border: 0 solid rgba(29, 28, 26, 0.75);
+}
+
+.shelf-frame .tl { top: 0; left: 0; border-top-width: 1px; border-left-width: 1px; }
+.shelf-frame .tr { top: 0; right: 0; border-top-width: 1px; border-right-width: 1px; }
+.shelf-frame .bl { bottom: 0; left: 0; border-bottom-width: 1px; border-left-width: 1px; }
+.shelf-frame .br { bottom: 0; right: 0; border-bottom-width: 1px; border-right-width: 1px; }
+
+@media (prefers-reduced-motion: reduce) {
+    .shelf-frame {
+        transition: none;
+    }
+}
+
+/* The share link can be long: let it wrap */
+.share-status {
+    overflow-wrap: anywhere;
+}
+
+/* Your shelves (shelves.js): a name to click, and a pencil to rename it */
+.shelf-list {
+    list-style: none;
+    margin: 8px 0 0;
+    padding: 0;
+}
+
+.shelf-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 34px;
+}
+
+.home-info .shelf-pick {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0 10px;
+    font-family: inherit;
+    font-size: 12px;
+    text-align: left;
+    color: #2b2a27;
+    background: none;
+    border: 0;
+    border-radius: 8px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.home-info .shelf-pick:hover {
+    background: #efebe3;
+}
+
+.home-info .shelf-pick[aria-current="true"] {
+    background: #2b2a27;
+    color: #fff;
+}
+
+.home-info .shelf-rename {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    color: #8a877f;
+    background: none;
+    border: 0;
+    border-radius: 999px;
+}
+
+.home-info .shelf-rename:hover {
+    color: #1d1c1a;
+    background: #efebe3;
+}
+
+.shelf-rename .icon {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.shelf-name-input {
+    flex: 1;
+    min-width: 0;
+    height: 30px;
+    padding: 0 9px;
+    font: inherit;
+    font-size: 12px;
+    color: #2b2a27;
+    background: #fff;
+    border: 1px solid #d6d0c4;
+    border-radius: 8px;
+    pointer-events: auto;
 }
