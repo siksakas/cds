@@ -6,7 +6,7 @@
     <title>cd shelf</title>
     <!-- ?v=N makes browsers fetch fresh copies instead of mixing old cached files with new
          ones. Raise it (here and on the scripts at the bottom) whenever you deploy. -->
-    <link rel="stylesheet" href="style.css?v=2" />
+    <link rel="stylesheet" href="style.css?v=4" />
     <!-- Marker handwriting, for Polaroid captions (shelf3d.js) -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -132,9 +132,10 @@
         <!-- Editing (shelf.js): choose a shelf, make piles from the picked CDs, or remove them -->
         <div class="edit-panel" id="edit-actions" hidden>
           <p class="home-hint edit-hint">
-            Click to pick, shift-click for a run, double-click for a whole pile, or drag across
-            an empty spot to box-pick. Drag to move along a shelf or onto another one.
-            Delete removes what's picked. Right-drag turns the view.
+            Click to pick, shift-click to add more (or a run in one pile), double-click for a
+            whole pile, or drag across an empty spot to box-pick. Drag to move along a shelf or
+            onto another one. R restyles the picked piles, S splits the picked CDs off into their
+            own pile, T or Delete removes what's picked. Right-drag turns the view.
           </p>
           <p class="edit-label" id="pick-mode-label">Pick (G to switch)</p>
           <div class="home-actions pick-mode" role="group" aria-labelledby="pick-mode-label">
@@ -200,7 +201,7 @@
           </div>
           <p class="cover-status share-status" id="share-status" aria-live="polite"></p>
           <div class="home-actions">
-            <button type="button" class="ghost" id="remove-selected" aria-keyshortcuts="Delete" disabled>Remove</button>
+            <button type="button" class="ghost" id="remove-selected" aria-keyshortcuts="T Delete" disabled>Remove</button>
             <button type="button" id="done-editing" aria-keyshortcuts="V">Done (V)</button>
           </div>
         </div>
@@ -227,12 +228,12 @@
       </div>
     </section>
 
-    <script src="api.js?v=2"></script>
-    <script src="music.js?v=2"></script>
-    <script src="book.js?v=2"></script>
-    <script src="shelf.js?v=2"></script>
-    <script src="shelves.js?v=2"></script>
-    <script src="player.js?v=2"></script>
+    <script src="api.js?v=4"></script>
+    <script src="music.js?v=4"></script>
+    <script src="book.js?v=4"></script>
+    <script src="shelf.js?v=4"></script>
+    <script src="shelves.js?v=4"></script>
+    <script src="player.js?v=4"></script>
     <script type="importmap">
       {
         "imports": {
@@ -241,8 +242,8 @@
         }
       }
     </script>
-    <script type="module" src="shelf3d.js?v=2"></script>
-    <script type="module" src="share.js?v=2"></script>
-    <script type="module" src="account.js?v=2"></script>
+    <script type="module" src="shelf3d.js?v=4"></script>
+    <script type="module" src="share.js?v=4"></script>
+    <script type="module" src="account.js?v=4"></script>
   </body>
 </html>
