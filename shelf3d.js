@@ -256,6 +256,20 @@ function backCardMaterial(record) {
 
 // ---------- Building a case and a shelf ----------
 
+// A case's cover, spine and back card, made once per record and kept. The shelf is built again
+// after every change (moving, restyling, splitting), and making these again each time would
+// show every case black until its pictures had loaded again.
+const looksMade = new Map();
+function caseLooks(record) {
+    const key = recordKey(record) + "|" + record.cover;
+    let looks = looksMade.get(key);
+    if (!looks) {
+        looks = { cover: coverMaterial(record), spine: spineMaterial(record), backCard: backCardMaterial(record) };
+        looksMade.set(key, looks);
+    }
+    return looks;
+}
+
 // A case is made of layers, from front to back: a clear lid, the cover booklet lying on a
 // black tray (with the hinge strip down the spine side), and a clear back.
 // It stands with its spine facing you (+z) and its front cover facing right (+x).
@@ -281,7 +295,8 @@ function makeCase(record) {
     disc.rotation.z = Math.PI / 2;
     disc.position.set(front + 0.009, middle, bookletZ + 0.5);
 
-    const booklet = new THREE.Mesh(new THREE.PlaneGeometry(BOOKLET, BOOKLET), coverMaterial(record));
+    const looks = caseLooks(record);
+    const booklet = new THREE.Mesh(new THREE.PlaneGeometry(BOOKLET, BOOKLET), looks.cover);
     booklet.rotation.y = Math.PI / 2; // face right
     booklet.position.set(front + 0.02, middle, bookletZ);
 
@@ -289,10 +304,10 @@ function makeCase(record) {
     hinge.rotation.y = Math.PI / 2;
     hinge.position.set(front + 0.02, middle, CASE_D / 2 - 0.15 - HINGE_W / 2);
 
-    const spine = new THREE.Mesh(new THREE.PlaneGeometry(TRAY_W, TRAY_H - 0.2), spineMaterial(record));
+    const spine = new THREE.Mesh(new THREE.PlaneGeometry(TRAY_W, TRAY_H - 0.2), looks.spine);
     spine.position.set(0, middle, CASE_D / 2 + 0.02);
 
-    const backCard = new THREE.Mesh(new THREE.PlaneGeometry(TRAY_D, TRAY_H), backCardMaterial(record));
+    const backCard = new THREE.Mesh(new THREE.PlaneGeometry(TRAY_D, TRAY_H), looks.backCard);
     backCard.rotation.y = -Math.PI / 2; // face left
     backCard.position.set(-front - 0.02, middle, trayZ);
 
@@ -753,6 +768,15 @@ let shelfMin = 0, shelfMax = 0; // how far along the shelf piles and things can 
 let shelfRows = 0;
 let tallest = CASE_H;
 
+// How far a case or thing that was drawn at `old` is from its new resting spot, so it can start
+// where it was on screen and slide the rest of the way (after a split, a restyle, or anything
+// that pushes it along). Its lift is kept separately, so that's left out.
+function slideFrom(old, x, y) {
+    if (reduceMotion) return { x: 0, y: 0 };
+    return { x: old.group.position.x - x, y: old.group.position.y - (old.lift || 0) - (old.drop || 0) - y };
+}
+const SLIDE_EASE = 0.14; // how much of the way it slides each frame
+
 // How wide a pile is along the shelf
 function pileWidth(style, count) {
     if (style === "stacked") return CASE_H;
@@ -791,6 +815,7 @@ function drawShelf3d(items, justBought) {
     fitCanvas();
     world.clear();
     const before = cases; // so a case that's still there keeps how far it's lifted and pulled out
+    const thingsBefore = things; // ...and so it and things can slide from where they were
     cases = [];
     things = [];
     shelves = [];
@@ -861,10 +886,13 @@ function drawShelf3d(items, justBought) {
             dropAt = old.dropAt;
             holder.visible = performance.now() >= dropAt;
         }
+        // Was it somewhere else? Then it starts there and slides over (see slideFrom)
+        const slide = old && !drop ? slideFrom(old, x, shelfY) : { x: 0, y: 0 };
         cases[index] = {
             group: holder, index: index, record: record, pile: pileInfo, flat: flat,
             restX: x, restY: shelfY, restZ: restZ, box: box,
             lift: old ? old.lift : 0, pull: old ? old.pull : 0, drop: drop, dropAt: dropAt,
+            slideX: slide.x, slideY: slide.y,
         };
         pileInfo.parts.push(cases[index]);
     }
@@ -979,9 +1007,14 @@ function drawShelf3d(items, justBought) {
         left = Math.max(firstX, Math.min(left, lastX - width));
         holder.position.x = left - box.min.x;
         world.add(holder);
+        const old = thingsBefore.find(function (e) {
+            return e.thing === thing;
+        });
+        const slide = old ? slideFrom(old, holder.position.x, -row * ROW_GAP) : { x: 0, y: 0 };
         const entry = {
             group: holder, index: t, thing: thing, row: row,
-            restX: holder.position.x, restY: -row * ROW_GAP, restZ: z, lift: 0, pull: 0,
+            restX: holder.position.x, restY: -row * ROW_GAP, restZ: z, lift: old ? old.lift : 0, pull: old ? old.pull : 0,
+            slideX: slide.x, slideY: slide.y,
             left: left, width: width, min: firstX, max: lastX,
             box: new THREE.Box3().setFromObject(holder),
         };
@@ -1112,8 +1145,10 @@ renderer.setAnimationLoop(function () {
             }
         }
 
-        c.group.position.x = c.restX + (held ? dragging.dx : 0);
-        c.group.position.y = c.restY + c.lift + c.drop + (held ? dragging.dy : 0);
+        c.slideX -= c.slideX * SLIDE_EASE;
+        c.slideY -= c.slideY * SLIDE_EASE;
+        c.group.position.x = c.restX + c.slideX + (held ? dragging.dx : 0);
+        c.group.position.y = c.restY + c.slideY + c.lift + c.drop + (held ? dragging.dy : 0);
         c.group.position.z = c.restZ + c.pull;
     }
 
@@ -1130,8 +1165,10 @@ renderer.setAnimationLoop(function () {
             t.lift += (liftGoal - t.lift) * 0.2;
             t.pull += (pullGoal - t.pull) * 0.2;
         }
-        t.group.position.x = t.restX + (held ? dragging.dx : 0);
-        t.group.position.y = t.restY + t.lift + (held ? dragging.dy : 0);
+        t.slideX -= t.slideX * SLIDE_EASE;
+        t.slideY -= t.slideY * SLIDE_EASE;
+        t.group.position.x = t.restX + t.slideX + (held ? dragging.dx : 0);
+        t.group.position.y = t.restY + t.slideY + t.lift + (held ? dragging.dy : 0);
         t.group.position.z = t.restZ + t.pull;
     }
 
@@ -1598,6 +1635,90 @@ function moveItems(items, by) {
     if (newLefts.size) placeItems(newLefts);
 }
 
+// The piles that hold any picked CD
+function pickedPiles() {
+    const list = [];
+    for (const c of cases) {
+        if (c && picked.includes(c.index) && !list.includes(c.pile)) list.push(c.pile);
+    }
+    return list;
+}
+
+// R (shelf.js): the piles holding picked CDs go stacked → leaning → upright → stacked.
+// They all take the style after the first one's, so mixed piles end up matching.
+const RESTYLE_NEXT = { stacked: "leaning", leaning: "upright", upright: "stacked" };
+function restylePicked() {
+    const list = pickedPiles();
+    if (list.length === 0) return;
+    const style = RESTYLE_NEXT[list[0].pile.style] || "stacked";
+    for (const p of piles) p.pile.x = p.left - shelfMin; // the others stay where they are
+    for (const info of list) info.pile.style = style;
+    renderShelf([]); // shelf.js: saves and draws again (the same CDs stay picked)
+}
+window.restylePicked = restylePicked;
+
+// S (shelf.js): split the piles holding picked CDs in two, with a clear gap between the halves.
+// The picked CDs come out and become a pile of their own, in the same style, to the right of
+// what's left. A pile that's all picked splits down the middle instead. Whatever is further
+// right on that shelf moves over to make room, and the shelf grows if it has to.
+const SPLIT_GAP = 6; // cm between the two halves, so the split is easy to see
+function splitPicked() {
+    const list = pickedPiles();
+    if (list.length === 0) return;
+    for (const p of piles) p.pile.x = p.left - shelfMin; // everything stays where it is now
+    list.sort(function (a, b) {
+        return a.left - b.left; // left to right, so each push is measured from where things are by then
+    });
+    let split = false;
+    for (const info of list) {
+        const pile = info.pile;
+        if (pile.records.length < 2) continue;
+        const pickedKeys = info.parts.filter(function (c) {
+            return picked.includes(c.index);
+        }).map(function (c) {
+            return recordKey(c.record);
+        });
+        let out = pile.records.filter(function (key) {
+            return pickedKeys.includes(key); // in the order they were in the pile
+        });
+        if (out.length === pile.records.length) out = pile.records.slice(Math.ceil(pile.records.length / 2));
+        const rightEdge = pile.x + pileWidth(pile.style, pile.records.length);
+        pile.records = pile.records.filter(function (key) {
+            return !out.includes(key);
+        });
+        const shelf = layout.shelves[info.row];
+        const newPile = { style: pile.style, records: out, x: pile.x + pileWidth(pile.style, pile.records.length) + SPLIT_GAP };
+        // Push what was to the right of the old pile along by however much wider the two halves are
+        const push = newPile.x + pileWidth(newPile.style, out.length) - rightEdge;
+        if (push > 0) {
+            for (const other of shelf.piles) {
+                if (other !== pile && other.x >= rightEdge - 0.01) other.x += push;
+            }
+            for (const thing of layout.things) {
+                if (thing.shelf === info.row && typeof thing.x === "number" && thing.x >= rightEdge - 0.01) thing.x += push;
+            }
+        }
+        shelf.piles.push(newPile);
+        sortPiles(shelf);
+        split = true;
+    }
+    if (!split) return;
+    // Make the shelves long enough for everything, now that it's spread out
+    let extent = 0;
+    layout.shelves.forEach(function (shelf, row) {
+        for (const pile of shelf.piles) {
+            if (typeof pile.x === "number") extent = Math.max(extent, pile.x + pileWidth(pile.style, pile.records.length));
+        }
+        for (const thing of layout.things) {
+            if (thing.shelf === row && typeof thing.x === "number") extent = Math.max(extent, thing.x + kindOf(thing).size);
+        }
+    });
+    if (extent > shelfMax - shelfMin) layout.width = Math.ceil((extent + 8) / WIDTH_STEP) * WIDTH_STEP;
+    renderShelf([]);
+    showWidth(); // shelf.js: the shelf may be longer now
+}
+window.splitPicked = splitPicked;
+
 // Arrow keys on a record's hidden button (shelf.js) nudge its pile
 function nudgePile(index, by) {
     if (cases[index]) moveItems([cases[index].pile], by);
@@ -1746,8 +1867,8 @@ canvas.addEventListener("pointerleave", function () {
     hideTip();
 });
 
-// While editing, clicking a case or a thing picks it (shift-click picks a run of CDs in one
-// pile, double-click its whole pile), clicking a shelf chooses it for new piles, and clicking
+// While editing, clicking a case or a thing picks just it (shift-click adds to what's picked,
+// or picks a run of CDs in one pile; double-click picks its whole pile), clicking a shelf chooses it for new piles, and clicking
 // an empty spot unpicks everything. Otherwise clicking a CD plays it (player.js).
 // A drag isn't a click, so check the pointer barely moved between pressing and letting go.
 let pressedAt = null;
@@ -1767,7 +1888,17 @@ canvas.addEventListener("click", function (event) {
             return;
         }
         const from = anchor !== null ? cases[anchor] : null;
-        if (pickMode === "pile") {
+        // Without shift, a click picks only this (or unpicks it, if it was the only one picked)
+        const adding = event.shiftKey || event.metaKey || event.ctrlKey;
+        if (!adding) {
+            const group = (pickMode === "pile" ? c.pile.parts : [c]).map(function (p) {
+                return p.index;
+            });
+            const already = pickedThings.length === 0 && picked.length === group.length && group.every(function (i) {
+                return picked.includes(i);
+            });
+            setPicked(already ? [] : group, []);
+        } else if (pickMode === "pile") {
             // The whole pile: unpick it if it's all picked, or else pick all of it
             const all = c.pile.parts.map(function (p) {
                 return p.index;
@@ -1780,7 +1911,7 @@ canvas.addEventListener("click", function (event) {
             }) : picked.concat(all.filter(function (i) {
                 return !picked.includes(i);
             })), pickedThings);
-        } else if (event.shiftKey && from && from.pile === c.pile && from !== c) {
+        } else if (event.shiftKey && from && from.pile === c.pile && from !== c && !picked.includes(c.index)) {
             // Everything between the last one clicked and this one
             const order = c.pile.parts;
             const a = order.indexOf(from), b = order.indexOf(c);
@@ -1799,7 +1930,9 @@ canvas.addEventListener("click", function (event) {
     }
     if (!editing) return;
     if (what && what.thing) {
-        toggleThingPick(what.thing.index); // in shelf.js
+        const t = what.thing.index;
+        if (event.shiftKey || event.metaKey || event.ctrlKey) toggleThingPick(t); // in shelf.js
+        else setPicked([], picked.length === 0 && pickedThings.length === 1 && pickedThings[0] === t ? [] : [t]);
         describe(event, what);
         return;
     }
@@ -1815,6 +1948,8 @@ canvas.addEventListener("dblclick", function (event) {
     const all = what.case.pile.parts.map(function (p) {
         return p.index;
     });
+    // Shift keeps what was picked before; otherwise it's just this pile
+    if (!(event.shiftKey || event.metaKey || event.ctrlKey)) return setPicked(all, []);
     setPicked(picked.concat(all.filter(function (i) {
         return !picked.includes(i);
     })), pickedThings);

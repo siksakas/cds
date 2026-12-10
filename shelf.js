@@ -786,10 +786,14 @@ function removePicked() {
     saveLayout();
     // Took the playing record off the shelf? Then it stops
     if (nowPlaying && !onShelf(nowPlaying)) stopPlayer();
-    setEditing(false);
+    // Stay in editing, with nothing picked
+    picked = [];
+    pickedThings = [];
     renderShelf([]);
+    showPicked();
     renderSaved(false); // the store's "Your shelf at home (N)" button
-    document.getElementById("home-title").focus();
+    // The Remove button is disabled now, so keep the keyboard in the edit bar
+    if (document.activeElement === removeButton) document.getElementById("done-editing").focus();
 }
 
 // ---------- Buttons ----------
@@ -817,7 +821,9 @@ document.addEventListener("keydown", function (event) {
 // Keys, while you're at home and not typing:
 //   V                   turns editing on and off
 //   G                   (editing) switches between picking single CDs and whole piles
-//   Delete / Backspace  (editing) removes what's picked
+//   R                   (editing) turns the picked CDs' piles stacked → leaning → upright
+//   S                   (editing) splits the picked CDs off into a pile of their own
+//   T / Delete / Backspace  (editing) removes what's picked
 document.addEventListener("keydown", function (event) {
     if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
     if (!document.body.classList.contains("at-home")) return;
@@ -829,7 +835,13 @@ document.addEventListener("keydown", function (event) {
     } else if (key === "g" && editing) {
         event.preventDefault();
         setPickMode(pickMode === "cd" ? "pile" : "cd");
-    } else if ((event.key === "Delete" || event.key === "Backspace") && editing && picked.length + pickedThings.length > 0) {
+    } else if (key === "r" && editing && picked.length > 0 && window.restylePicked) {
+        event.preventDefault();
+        restylePicked(); // shelf3d.js
+    } else if (key === "s" && editing && picked.length > 0 && window.splitPicked) {
+        event.preventDefault();
+        splitPicked(); // shelf3d.js
+    } else if ((key === "t" || event.key === "Delete" || event.key === "Backspace") && editing && picked.length + pickedThings.length > 0) {
         event.preventDefault();
         removePicked();
     }
