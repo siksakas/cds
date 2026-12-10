@@ -7,6 +7,10 @@
     <!-- ?v=N makes browsers fetch fresh copies instead of mixing old cached files with new
          ones. Raise it (here and on the scripts at the bottom) whenever you deploy. -->
     <link rel="stylesheet" href="style.css?v=2" />
+    <!-- Marker handwriting, for Polaroid captions (shelf3d.js) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Permanent+Marker&display=swap" />
   </head>
   <body>
     <!-- The page opens on the shelf. Marking that before the store is even drawn means the
@@ -167,6 +171,17 @@
             </form>
             <p class="cover-status" id="cover-status" aria-live="polite"></p>
             <div class="cover-list" id="cover-results" role="listbox" aria-label="Covers found on Google Books" hidden></div>
+          </div>
+          <!-- Shows while a Polaroid is picked: choose its photo and caption (shelf.js) -->
+          <div id="photo-picker" hidden>
+            <p class="edit-label">Photo</p>
+            <div class="home-actions">
+              <button type="button" class="ghost" id="photo-upload">Choose a photo…</button>
+              <input type="file" id="photo-file" accept="image/*" hidden />
+            </div>
+            <p class="edit-label"><label for="photo-caption">Caption</label></p>
+            <input type="text" class="shelf-name-input" id="photo-caption" maxlength="28" placeholder="Written under the photo" autocomplete="off" />
+            <p class="cover-status" id="photo-status" aria-live="polite"></p>
           </div>
           <p class="edit-label">Make a pile of the picked CDs</p>
           <div class="home-actions">

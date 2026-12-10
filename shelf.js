@@ -58,6 +58,9 @@ const THINGS = [
             { title: "Werlisa PX2310", file: "models/werlisa_px2310.glb", size: 12, turn: -Math.PI * 0.75 },
         ],
     },
+    // No model either: shelf3d.js draws it. It shows a photo you choose (thing.photo, a small
+    // JPEG kept right in the layout) with a caption written under it (thing.caption).
+    { kind: "polaroid", label: "Polaroid", size: 9 },
 ];
 
 // The 3D model file a thing on the shelf shows, or null for a magazine or pile
@@ -448,7 +451,38 @@ function thingName(thing) {
     if (thing.kind === "magazine") return MAGAZINES[thing.cover].title;
     if (thing.kind === "pile") return "Magazine pile, " + MAGAZINES[thing.cover].title + " on top";
     if (kindOf(thing).models) return kindOf(thing).models[thing.variant || 0].title;
+    if (thing.kind === "polaroid") return thing.caption ? "Polaroid: " + thing.caption : "A Polaroid";
     return "The " + kindOf(thing).label;
+}
+
+// What the picker offers for a thing: a label, a list of { title, picture } and which one is
+// chosen, or null if there's nothing to choose. `search` says Google Books can find more.
+function thingChoices(thing) {
+    const kind = kindOf(thing);
+    if (!kind) return null;
+    if (kind.models) {
+        return {
+            label: "Model", chosen: thing.variant || 0,
+            list: kind.models.map(function (model) { return { title: model.title }; }),
+        };
+    }
+    if (thing.cover !== undefined) {
+        return {
+            label: "Cover", chosen: thing.cover, search: true,
+            list: MAGAZINES.map(function (magazine) { return { title: magazine.title, picture: magazine.cover }; }),
+        };
+    }
+    return null;
+}
+
+// Choose option n (from thingChoices) on a thing
+function setThingChoice(thing, n) {
+    const kind = kindOf(thing);
+    if (kind.models) {
+        if (n < kind.models.length) thing.variant = n;
+    } else if (thing.cover !== undefined) {
+        thing.cover = n;
+    }
 }
 
 // Pick a thing (by its position in layout.things), or unpick it if it's already picked.
@@ -480,7 +514,7 @@ function addThing(kind) {
     if (!moved) {
         const thing = { kind: kind.kind, shelf: targetShelf };
         if (kind.models) thing.variant = 0; // one with several models starts with the first
-        else if (!kind.model) thing.cover = 0; // a magazine or pile starts with the first cover
+        else if (kind.kind === "magazine" || kind.kind === "pile") thing.cover = 0; // the first cover
         layout.things.push(thing);
         // Pick the new one, so you can choose its cover straight away
         pickedThings = [layout.things.length - 1];
@@ -491,16 +525,24 @@ function addThing(kind) {
     showPicked();
 }
 
-// Show cover n (from MAGAZINES) on the picked magazines, or on top of the picked piles, or
-// model n on picked things that have several (the digicam)
-function chooseCover(n) {
+// The first picked thing that has something to choose (see thingChoices), or null
+function pickerThing() {
     for (const t of pickedThings) {
         const thing = layout.things[t];
-        if (kindOf(thing).models) {
-            if (n < kindOf(thing).models.length) thing.variant = n;
-        } else if (thing.cover !== undefined) {
-            thing.cover = n;
-        }
+        if (thing && thingChoices(thing)) return thing;
+    }
+    return null;
+}
+
+// Choose option n in the picker: cover n (from MAGAZINES) on the picked magazines or on top
+// of the picked piles, or model n on the digicam, on every picked thing of the same kind as
+// the one the list is for
+function chooseCover(n) {
+    const first = pickerThing();
+    if (!first) return;
+    for (const t of pickedThings) {
+        const thing = layout.things[t];
+        if (thing.kind === first.kind) setThingChoice(thing, n);
     }
     saveLayout();
     renderShelf([]);
@@ -533,22 +575,15 @@ function coverOption(title, picture, selected, onChoose) {
 
 // The list of covers (or models) for the first picked thing that has them
 function renderCoverList(thing) {
-    const kind = kindOf(thing);
+    const choices = thingChoices(thing);
+    coverLabelEl.textContent = choices.label;
     const keepScroll = coverListEl.scrollTop;
     coverListEl.innerHTML = "";
-    if (kind.models) {
-        kind.models.forEach(function (model, n) {
-            coverListEl.appendChild(coverOption(model.title, null, (thing.variant || 0) === n, function () {
-                chooseCover(n);
-            }));
-        });
-    } else {
-        MAGAZINES.forEach(function (magazine, n) {
-            coverListEl.appendChild(coverOption(magazine.title, magazine.cover, thing.cover === n, function () {
-                chooseCover(n);
-            }));
-        });
-    }
+    choices.list.forEach(function (choice, n) {
+        coverListEl.appendChild(coverOption(choice.title, choice.picture, choices.chosen === n, function () {
+            chooseCover(n);
+        }));
+    });
     coverListEl.scrollTop = keepScroll;
     // Keep the chosen one in view
     const chosen = coverListEl.querySelector('[aria-selected="true"]');
@@ -560,8 +595,8 @@ function renderCoverList(thing) {
         }
     }
     // Only magazines can get new covers from Google Books
-    coverSearchForm.hidden = Boolean(kind.models);
-    if (kind.models) clearCoverSearch();
+    coverSearchForm.hidden = !choices.search;
+    if (!choices.search) clearCoverSearch();
 }
 
 function clearCoverSearch() {
@@ -607,6 +642,93 @@ coverSearchForm.addEventListener("submit", async function (event) {
     }
 });
 
+// ---------- Polaroids: your own photos ----------
+
+const photoPickerEl = document.getElementById("photo-picker");
+const photoFileInput = document.getElementById("photo-file");
+const photoCaptionInput = document.getElementById("photo-caption");
+const photoStatusEl = document.getElementById("photo-status");
+const PHOTO_SIZE = 360; // px: photos are cropped square and shrunk, so the shelf stays small to save
+
+function firstPickedPolaroid() {
+    for (const t of pickedThings) {
+        const thing = layout.things[t];
+        if (thing && thing.kind === "polaroid") return thing;
+    }
+    return null;
+}
+
+function pickedPolaroids() {
+    return pickedThings.map(function (t) {
+        return layout.things[t];
+    }).filter(function (thing) {
+        return thing && thing.kind === "polaroid";
+    });
+}
+
+// Crop a picture file to a square from its middle, shrink it, and give it back as a small
+// JPEG data URL, which is saved right in the layout (so it syncs and shares with the shelf)
+function readPhoto(file) {
+    return new Promise(function (resolve, reject) {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = function () {
+            const side = Math.min(img.naturalWidth, img.naturalHeight);
+            const c = document.createElement("canvas");
+            c.width = PHOTO_SIZE;
+            c.height = PHOTO_SIZE;
+            c.getContext("2d").drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, PHOTO_SIZE, PHOTO_SIZE);
+            URL.revokeObjectURL(url);
+            resolve(c.toDataURL("image/jpeg", 0.75));
+        };
+        img.onerror = function () {
+            URL.revokeObjectURL(url);
+            reject(new Error("unreadable"));
+        };
+        img.src = url;
+    });
+}
+
+document.getElementById("photo-upload").addEventListener("click", function () {
+    photoFileInput.click();
+});
+
+photoFileInput.addEventListener("change", async function () {
+    const file = photoFileInput.files[0];
+    photoFileInput.value = ""; // so choosing the same file again still counts
+    if (!file) return;
+    const polaroids = pickedPolaroids();
+    if (!polaroids.length) return;
+    let photo;
+    try {
+        photo = await readPhoto(file);
+    } catch (error) {
+        photoStatusEl.textContent = "Couldn't read that picture. Try a JPEG or PNG.";
+        return;
+    }
+    const before = polaroids.map(function (thing) { return thing.photo; });
+    for (const thing of polaroids) thing.photo = photo;
+    try {
+        saveLayout();
+    } catch (error) {
+        // localStorage is full: put the old photos back
+        polaroids.forEach(function (thing, k) { thing.photo = before[k]; });
+        photoStatusEl.textContent = "There's no room to save another photo. Remove a Polaroid first.";
+        return;
+    }
+    photoStatusEl.textContent = "";
+    renderShelf([]);
+    showPicked();
+});
+
+// The caption is written under the photo as you type
+photoCaptionInput.addEventListener("input", function () {
+    for (const thing of pickedPolaroids()) thing.caption = photoCaptionInput.value.trim();
+    saveLayout();
+    renderShelf([]);
+    showPicked();
+});
+
 // Mark the picked buttons, and count them on the Remove button.
 // (The 3D shelf slides picked cases forward by itself, from `picked`.)
 function showPicked() {
@@ -639,21 +761,16 @@ function showPicked() {
 
     // The list shows when a magazine, pile or something with several models is picked,
     // with the first one's cover or model chosen
-    let pickerFor = null;
-    for (const t of pickedThings) {
-        const thing = layout.things[t];
-        if (thing && (kindOf(thing).models || thing.cover !== undefined)) {
-            pickerFor = thing;
-            break;
-        }
-    }
+    const pickerFor = pickerThing();
     coverPickerEl.hidden = !pickerFor;
-    if (pickerFor) {
-        coverLabelEl.textContent = kindOf(pickerFor).models ? "Model" : "Cover";
-        renderCoverList(pickerFor);
-    } else {
-        clearCoverSearch();
-    }
+    if (pickerFor) renderCoverList(pickerFor);
+    else clearCoverSearch();
+
+    // A Polaroid picked: choose its photo and write its caption
+    const polaroid = firstPickedPolaroid();
+    photoPickerEl.hidden = !polaroid;
+    if (polaroid && document.activeElement !== photoCaptionInput) photoCaptionInput.value = polaroid.caption || "";
+    if (!polaroid) photoStatusEl.textContent = "";
     for (const button of pileButtons) button.disabled = picked.length === 0;
 }
 
