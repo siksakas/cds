@@ -625,6 +625,109 @@ function makeMagazinePile(top) {
     return pile;
 }
 
+// ---------- Polaroids ----------
+
+// Lean a flat thing (standing on its bottom edge at y = 0, its back at z = 0) back against
+// the top edge of the shelf's lip. Its foot stands out from the lip just far enough that it
+// tips back onto that edge instead of into the lip. Its holder stays at the front-back middle
+// of the shelf.
+function leanOnLip(part, lean) {
+    const pivot = new THREE.Group();
+    pivot.position.z = -SHELF_D / 2 + LIP_D + LIP_H * Math.tan(lean) + 0.05;
+    pivot.rotation.x = -lean;
+    pivot.add(part);
+    return pivot;
+}
+
+// Marker handwriting, for Polaroid captions. It comes from Google Fonts
+// (index.html); until it's in, the computer's own handwriting font stands in.
+const MARKER = "'Permanent Marker', 'Marker Felt', 'Bradley Hand', 'Segoe Print', cursive";
+const markerReady = document.fonts ? document.fonts.load("40px 'Permanent Marker'") : Promise.resolve();
+// Paint a canvas now, and again once the marker font has loaded
+function withMarker(draw) {
+    draw();
+    markerReady.then(draw).catch(function () {});
+}
+
+// A Polaroid: a white frame with your photo in it and a caption written underneath
+const POLAROID_W = 8.8;
+const POLAROID_H = 10.7;
+const POLAROID_THICK = 0.12;
+const polaroidWhite = new THREE.MeshStandardMaterial({ color: 0xe9e7e1, roughness: 0.6 });
+const polaroidMaterials = new Map(); // by photo and caption, so redrawing the shelf reuses them
+function polaroidMaterial(photo, caption) {
+    const key = (photo || "") + "|" + (caption || "");
+    if (polaroidMaterials.has(key)) return polaroidMaterials.get(key);
+    const scale = 80; // px per cm
+    const c = document.createElement("canvas");
+    c.width = POLAROID_W * scale;
+    c.height = POLAROID_H * scale;
+    const ctx = c.getContext("2d");
+    const picture = new THREE.CanvasTexture(c);
+    picture.colorSpace = THREE.SRGBColorSpace;
+    const margin = 0.6 * scale;
+    const size = c.width - margin * 2; // the photo is square
+    let img = null;
+
+    function draw() {
+        ctx.fillStyle = "#f6f4ee";
+        ctx.fillRect(0, 0, c.width, c.height);
+        if (img) {
+            ctx.drawImage(img, margin, margin, size, size);
+        } else {
+            // No photo yet: still developing
+            const dark = ctx.createLinearGradient(0, margin, 0, margin + size);
+            dark.addColorStop(0, "#3a3b40");
+            dark.addColorStop(1, "#202125");
+            ctx.fillStyle = dark;
+            ctx.fillRect(margin, margin, size, size);
+            ctx.fillStyle = "rgba(255, 255, 255, 0.35)";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.font = "32px " + FONT;
+            ctx.fillText("no photo yet", c.width / 2, margin + size / 2);
+        }
+        ctx.strokeStyle = "rgba(0, 0, 0, 0.18)";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(margin, margin, size, size);
+        if (caption) {
+            ctx.save();
+            ctx.translate(c.width / 2, margin + size + (c.height - margin - size) / 2);
+            ctx.rotate(-0.03);
+            ctx.fillStyle = "#1d1d22";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.font = "52px " + MARKER;
+            ctx.fillText(fit(ctx, caption, c.width - margin * 2), 0, 0);
+            ctx.restore();
+        }
+        picture.needsUpdate = true;
+    }
+
+    withMarker(draw);
+    if (photo) {
+        const loading = new Image();
+        loading.onload = function () {
+            img = loading;
+            draw();
+        };
+        loading.src = photo;
+    }
+    const material = new THREE.MeshStandardMaterial({ map: picture, color: 0xe2e2e2, roughness: 0.45 });
+    polaroidMaterials.set(key, material);
+    return material;
+}
+
+function makePolaroid(photo, caption) {
+    // A box has 6 faces: right, left, top, bottom, front (facing you), back
+    const faces = [polaroidWhite, polaroidWhite, polaroidWhite, polaroidWhite, polaroidMaterial(photo, caption), polaroidWhite];
+    const polaroid = new THREE.Mesh(new THREE.BoxGeometry(POLAROID_W, POLAROID_H, POLAROID_THICK), faces);
+    polaroid.position.set(0, POLAROID_H / 2, POLAROID_THICK / 2);
+    polaroid.castShadow = true;
+    polaroid.receiveShadow = true;
+    return leanOnLip(polaroid, 0.16);
+}
+
 // ---------- Putting your records on the shelf ----------
 //
 // shelf.js keeps `layout`: shelves, top to bottom, each with piles of records, left to right.
@@ -855,6 +958,9 @@ function drawShelf3d(items, justBought) {
             z = backZ + book.userData.depth / 2;
             holder.add(book);
             if (row === 0) tallest = Math.max(tallest, bookSize(thing.book).h);
+        } else if (thing.kind === "polaroid") {
+            holder.add(makePolaroid(thing.photo, thing.caption));
+            z = 0;
         } else {
             const model = models[modelFile(thing)];
             if (!model) return; // not loaded yet
