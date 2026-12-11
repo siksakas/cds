@@ -1464,7 +1464,8 @@ function frameHovered() {
 // up and down onto another shelf. Pressing an unpicked case moves its whole pile. Pressing a
 // picked one moves everything picked: the picked CDs come out of their piles and become one
 // pile where you let go. A press that doesn't move is still a click, which picks it.
-// Dragging on an empty spot draws a box: everything in it gets picked.
+// Cmd/ctrl-dragging on an empty spot draws a box: everything in it gets picked.
+// Shift-dragging anywhere slides the view instead.
 //
 // shelf.js keeps where everything is, in pile.x and thing.x (from shelfMin) and thing.shelf.
 
@@ -1825,14 +1826,16 @@ canvas.addEventListener(
     "pointerdown",
     function (event) {
         if (!editing || event.button !== 0) return;
+        // Shift-drag slides the view (OrbitControls pans on shift + left drag), even over a case
+        if (event.shiftKey) return;
         const what = whatsAt(event);
         const entry = what && (what.case || what.thing);
         if (entry) {
             if (!startDrag(entry, event)) return;
         } else {
             // A drag on an empty spot turns the view, like outside editing.
-            // Holding shift (or cmd/ctrl) makes it a box-pick, adding to what's picked.
-            const boxPick = event.shiftKey || event.metaKey || event.ctrlKey;
+            // Holding cmd/ctrl makes it a box-pick, adding to what's picked.
+            const boxPick = event.metaKey || event.ctrlKey;
             if (!boxPick || event.pointerType === "touch") return;
             marquee = { from: { x: event.clientX, y: event.clientY }, add: true, moved: false };
         }
