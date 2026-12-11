@@ -23,9 +23,10 @@ const coverSearchInput = document.getElementById("cover-search-input");
 const coverStatusEl = document.getElementById("cover-status");
 const coverResultsEl = document.getElementById("cover-results");
 const widthNameEl = document.getElementById("width-name");
-const narrowerButton = document.getElementById("narrower");
+const widthSlider = document.getElementById("width-slider");
 const autoWidthButton = document.getElementById("auto-width");
-const WIDTH_STEP = 5; // cm the shelves grow or shrink for each click
+const WIDTH_STEP = 5; // cm: shelves made wider to fit something are rounded up to this
+const MIN_WIDTH = 10; // cm, the shortest a shelf can be
 
 // Everything on the shelf: your records
 function shelfItems() {
@@ -344,32 +345,63 @@ function chooseShelf(n) {
     showPicked();
 }
 
-// Make the shelves longer (step > 0) or shorter (step < 0). They can be shorter than what's on
-// them; only WIDTH_STEP is the least they can be.
-function changeWidth(step) {
+// The width slider. The shelves don't jump to the new width: each frame they're drawn a
+// little closer to it (glideWidth), so they grow and shrink smoothly. They can be shorter
+// than what's on them; only MIN_WIDTH is the least they can be.
+let widthGoal = null;   // the width they're gliding to, or null when still
+let widthFits = false;  // once there, go back to "just long enough" (the Fit button)
+let widthFrame = 0;
+let widthLastTime = 0;
+
+function setWidthGoal(cm, fit) {
     const size = window.shelfSize;
     if (!size) return; // not drawn yet
-    layout.width = Math.max(WIDTH_STEP, Math.round((size.length + step) / WIDTH_STEP) * WIDTH_STEP);
-    saveLayout();
+    widthGoal = Math.max(MIN_WIDTH, cm);
+    widthFits = fit;
+    if (typeof layout.width !== "number") layout.width = size.length; // start from where it is now
+    if (!widthFrame) {
+        widthLastTime = performance.now();
+        widthFrame = requestAnimationFrame(glideWidth);
+    }
+}
+
+function glideWidth(now) {
+    // Close most of the gap every ~100ms, however fast the screen draws
+    // (a long pause between frames, like a hidden tab, counts as one normal frame, so it doesn't jump)
+    const t = 1 - Math.exp(-Math.min(now - widthLastTime, 34) / 100);
+    widthLastTime = now;
+    const gap = widthGoal - layout.width;
+    const done = Math.abs(gap) < 0.05 || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    layout.width = done ? widthGoal : layout.width + gap * t;
+    if (done) {
+        if (widthFits) delete layout.width;
+        widthGoal = null;
+        widthFrame = 0;
+        saveLayout();
+    }
     renderShelf([]);
     showWidth();
+    if (!done) widthFrame = requestAnimationFrame(glideWidth);
 }
 
 // Go back to shelves just long enough for what's on them
 function fitWidth() {
-    delete layout.width;
-    saveLayout();
-    renderShelf([]);
-    showWidth();
+    const size = window.shelfSize;
+    if (size) setWidthGoal(size.needed, true);
 }
 
 // Show how long the shelves are, and turn off what can't be done
 function showWidth() {
     const size = window.shelfSize;
     if (!size) return;
-    widthNameEl.textContent = Math.round(size.length) + " cm";
-    narrowerButton.disabled = size.length <= WIDTH_STEP;
-    autoWidthButton.disabled = typeof layout.width !== "number";
+    const shown = widthGoal !== null ? widthGoal : size.length;
+    widthNameEl.textContent = Math.round(shown) + " cm";
+    // Room to slide to twice what's on the shelves, or 300 cm, whichever is more
+    const top = Math.max(300, Math.ceil((size.needed * 2) / 10) * 10, Math.ceil(shown));
+    if (Number(widthSlider.max) < top) widthSlider.max = top;
+    // Leave the knob alone while you're sliding it
+    if (document.activeElement !== widthSlider || widthGoal === null) widthSlider.value = Math.round(shown);
+    autoWidthButton.disabled = typeof layout.width !== "number" && widthGoal === null;
 }
 
 // A new, empty shelf under the others. New piles go on it.
@@ -824,12 +856,16 @@ document.addEventListener("keydown", function (event) {
 //   R                   (editing) turns the picked CDs' piles stacked → leaning → upright
 //   S                   (editing) splits the picked CDs off into a pile of their own
 //   T / Delete / Backspace  (editing) removes what's picked
+//   `                   turns shadows on and off
 document.addEventListener("keydown", function (event) {
     if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
     if (!document.body.classList.contains("at-home")) return;
     if (event.target.closest("input, textarea, select, [contenteditable]")) return;
     const key = event.key.toLowerCase();
-    if (key === "v") {
+    if (key === "`" && window.toggleShadows) {
+        event.preventDefault();
+        toggleShadows(); // shelf3d.js
+    } else if (key === "v") {
         event.preventDefault();
         setEditing(!editing);
     } else if (key === "g" && editing) {
@@ -858,11 +894,8 @@ nextShelfButton.addEventListener("click", function () {
     chooseShelf(targetShelf + 1);
 });
 document.getElementById("add-shelf").addEventListener("click", addShelf);
-narrowerButton.addEventListener("click", function () {
-    changeWidth(-WIDTH_STEP);
-});
-document.getElementById("wider").addEventListener("click", function () {
-    changeWidth(WIDTH_STEP);
+widthSlider.addEventListener("input", function () {
+    setWidthGoal(Number(widthSlider.value), false);
 });
 autoWidthButton.addEventListener("click", fitWidth);
 removeShelfButton.addEventListener("click", removeShelf);

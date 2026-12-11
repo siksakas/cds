@@ -408,6 +408,23 @@ body.books-open .dig.records {
     width: 300px;
     font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
     pointer-events: none;
+    /* Never taller than the window: a long edit panel scrolls inside it instead */
+    max-height: calc(100vh - 60px);
+    display: flex;
+    flex-direction: column;
+}
+
+.home-info > * {
+    flex-shrink: 0;
+}
+
+.home-info > .edit-panel {
+    flex-shrink: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    pointer-events: auto; /* so the wheel scrolls it */
 }
 
 .home-info button {
@@ -421,6 +438,7 @@ body.books-open .dig.records {
         top: 40px;
         width: auto;
         transform: none;
+        max-height: calc(100vh - 80px);
     }
 }
 
@@ -551,6 +569,23 @@ body.books-open .dig.records {
     min-width: 92px;
     text-align: center;
     font-size: 12px;
+}
+
+/* The width slider: a thin line with a round knob, in the same ink as the buttons */
+.width-slider {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    pointer-events: auto;
+    accent-color: #1d1c1a;
+    cursor: pointer;
+}
+
+.width-name {
+    min-width: 52px;
+    text-align: right;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
 }
 
 .home-actions button:disabled {
