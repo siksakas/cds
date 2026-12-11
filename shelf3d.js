@@ -35,6 +35,7 @@ const ROW_GAP = 27;     // from one shelf to the one below
 
 const LIFT = 3.2;       // how far a case rises when you point at it
 const PULL = 7;         // how far a picked case slides out toward you
+const PICK_RISE = 2.5;  // how far a picked magazine (or pile of them) rises, instead of sliding out
 const DROP = 22;        // how high a newly bought case falls from
 const DROP_WAIT = 650;  // ms before the first new case falls: the store has slid away by then (style.css)
 const DROP_EACH = 160;  // ms between one new case falling and the next
@@ -52,7 +53,7 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping; // softer, more photo-like colours
 renderer.toneMappingExposure = 0.92;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap; // this kind uses sun.shadow.radius to blur the edges
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xffffff); // the same white as the card around it
@@ -83,10 +84,25 @@ new RGBELoader().load(
 const sun = new THREE.DirectionalLight(0xffffff, 0.45);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-sun.shadow.radius = 5;
+sun.shadow.radius = 8;
 sun.shadow.bias = -0.0004;
 scene.add(sun);
 scene.add(sun.target);
+
+// Shadows can be turned off (the menu's Shadows button, or the ` key); remembered between visits
+let shadowsOn = localStorage.getItem("dig_shadows") !== "off";
+const shadowsButton = document.getElementById("toggle-shadows");
+function showShadows() {
+    sun.castShadow = shadowsOn;
+    shelfShadow.visible = shadowsOn;
+    shadowsButton.setAttribute("aria-pressed", String(shadowsOn));
+}
+window.toggleShadows = function () {
+    shadowsOn = !shadowsOn;
+    localStorage.setItem("dig_shadows", shadowsOn ? "on" : "off");
+    showShadows();
+};
+shadowsButton.addEventListener("click", window.toggleShadows);
 
 // Everything on the shelf goes in here, so it can all be cleared at once
 const world = new THREE.Group();
@@ -120,7 +136,8 @@ const blackPlastic = new THREE.MeshStandardMaterial({ color: 0x0e0e10, roughness
 const hingePlastic = new THREE.MeshStandardMaterial({ color: 0x060607, roughness: 0.4 });  // the hinge strip
 const silver = new THREE.MeshStandardMaterial({ color: 0xd8d8dc, metalness: 1, roughness: 0.18 }); // the disc
 const shelfWhite = new THREE.MeshStandardMaterial({ color: 0xf4efe6, roughness: 0.75, envMapIntensity: 2.2 });
-const shelfChosen = new THREE.MeshStandardMaterial({ color: 0xb8a68a, roughness: 0.75, envMapIntensity: 1.6 }); // the shelf new piles go on
+const shelfShadow = new THREE.ShadowMaterial({ color: 0x3a2e20, opacity: 0.32, depthWrite: false });
+showShadows();
 
 // Printed paper (the cover booklet, spine and back card), with a picture on it
 function paper(picture) {
@@ -338,8 +355,19 @@ function makeShelf(length) {
     lip.castShadow = true;
     lip.receiveShadow = true;
 
+    // The room light is bright enough to wash out the sun's shadows, so thin see-through
+    // sheets lie on the plank's top and the lip's front that draw nothing but shadow
+    const topShadow = new THREE.Mesh(new THREE.PlaneGeometry(length, SHELF_D - LIP_D), shelfShadow);
+    topShadow.rotation.x = -Math.PI / 2;
+    topShadow.position.set(0, 0.02, LIP_D / 2);
+    const lipShadow = new THREE.Mesh(new THREE.PlaneGeometry(length, LIP_H), shelfShadow);
+    lipShadow.position.set(0, LIP_H / 2, -SHELF_D / 2 + LIP_D + 0.02);
+    topShadow.receiveShadow = true;
+    lipShadow.receiveShadow = true;
+    topShadow.raycast = lipShadow.raycast = function () {}; // clicks go through to the shelf
+
     const shelf = new THREE.Group();
-    shelf.add(plank, lip);
+    shelf.add(plank, lip, topShadow, lipShadow);
     return shelf;
 }
 
@@ -347,13 +375,16 @@ function makeShelf(length) {
 
 // Books come in different sizes. Each book's size is worked out from its id, so the same
 // book is always the same size: thick or thin, tall or short.
+// Google's cover pictures are small, so books are drawn a bit smaller than real life to keep
+// them from looking blurry. Real sizes are below; BOOK_SCALE shrinks them all.
+const BOOK_SCALE = 0.75;
 function bookSize(book) {
     let n = 0;
     for (const ch of String(book.id)) n = (n * 31 + ch.charCodeAt(0)) % 100000;
     return {
-        w: 1.8 + (n % 17) / 10,          // 1.8 to 3.4 cm thick
-        h: 18.5 + ((n >> 3) % 23) / 10,  // 18.5 to 20.7 cm tall
-        d: 13 + ((n >> 6) % 15) / 10,    // 13 to 14.4 cm deep
+        w: BOOK_SCALE * (1.8 + (n % 17) / 10),          // 1.8 to 3.4 cm thick
+        h: BOOK_SCALE * (18.5 + ((n >> 3) % 23) / 10),  // 18.5 to 20.7 cm tall
+        d: BOOK_SCALE * (13 + ((n >> 6) % 15) / 10),    // 13 to 14.4 cm deep
         hue: n % 360,
     };
 }
@@ -1106,19 +1137,6 @@ let hoveredThing = null; // the thing the pointer is over
 renderer.setAnimationLoop(function () {
     if (!document.body.classList.contains("at-home")) return; // the store is covering the shelf
 
-    // While editing, left-drag is for picking and moving, so the view turns with a right-drag
-    // (shift + right-drag slides it)
-    controls.mouseButtons.RIGHT = editing ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN;
-    controls.mouseButtons.MIDDLE = editing ? THREE.MOUSE.PAN : THREE.MOUSE.DOLLY;
-
-    // While editing, the shelf new piles go on is a little darker. While you're moving
-    // something, the shelf it will land on is.
-    const litRow = dragging && dragging.moved ? dragging.row + dragging.delta : targetShelf;
-    shelves.forEach(function (plank, row) {
-        const material = editing && row === litRow ? shelfChosen : shelfWhite;
-        for (const part of plank.children) part.material = material;
-    });
-
     const now = performance.now();
     for (const c of cases) {
         if (!c) continue;
@@ -1152,12 +1170,16 @@ renderer.setAnimationLoop(function () {
         c.group.position.z = c.restZ + c.pull;
     }
 
-    // Things move the same way: up when you point at them, out when they're picked
+    // Things move the same way: up when you point at them, out when they're picked.
+    // Magazines lean on the lip, so a picked one rises a little instead of sliding out.
     for (const t of things) {
         const held = dragging && dragging.moved && dragging.parts.includes(t);
+        const isPicked = editing && pickedThings.includes(t.index);
+        const isMagazine = t.thing.kind === "magazine" || t.thing.kind === "pile";
         let liftGoal = t === hoveredThing ? 1.5 : 0;
+        if (isPicked && isMagazine) liftGoal = Math.max(liftGoal, PICK_RISE);
         if (held) liftGoal = 1.2;
-        const pullGoal = editing && pickedThings.includes(t.index) ? PULL : 0;
+        const pullGoal = isPicked && !isMagazine ? PULL : 0;
         if (reduceMotion) {
             t.lift = liftGoal;
             t.pull = pullGoal;
@@ -1652,7 +1674,14 @@ function restylePicked() {
     if (list.length === 0) return;
     const style = RESTYLE_NEXT[list[0].pile.style] || "stacked";
     for (const p of piles) p.pile.x = p.left - shelfMin; // the others stay where they are
-    for (const info of list) info.pile.style = style;
+    for (const info of list) {
+        // A stack and a row aren't the same width: keep the pile's middle where it was, so it
+        // changes shape in place instead of seeming to slide along
+        const count = info.pile.records.length;
+        const middle = info.left + pileWidth(info.pile.style, count) / 2;
+        info.pile.style = style;
+        info.pile.x = middle - pileWidth(style, count) / 2 - shelfMin;
+    }
     renderShelf([]); // shelf.js: saves and draws again (the same CDs stay picked)
 }
 window.restylePicked = restylePicked;
@@ -1801,9 +1830,11 @@ canvas.addEventListener(
         if (entry) {
             if (!startDrag(entry, event)) return;
         } else {
-            // On a touch screen, a drag on an empty spot still turns the view
-            if (event.pointerType === "touch") return;
-            marquee = { from: { x: event.clientX, y: event.clientY }, add: event.shiftKey || event.metaKey || event.ctrlKey, moved: false };
+            // A drag on an empty spot turns the view, like outside editing.
+            // Holding shift (or cmd/ctrl) makes it a box-pick, adding to what's picked.
+            const boxPick = event.shiftKey || event.metaKey || event.ctrlKey;
+            if (!boxPick || event.pointerType === "touch") return;
+            marquee = { from: { x: event.clientX, y: event.clientY }, add: true, moved: false };
         }
         hideTip();
         controls.enabled = false;
