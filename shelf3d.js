@@ -842,6 +842,26 @@ function wobble(n) {
     return x - Math.floor(x) - 0.5; // -0.5 to 0.5
 }
 
+// The shelf grows with your fullest shelf: just long enough for everything on it side by
+// side. Anything moved past the end is kept on the shelf (see placePiles and the things).
+function neededLength() {
+    let fullest = 0;
+    layout.shelves.forEach(function (shelf, row) {
+        let x = 0;
+        for (const pile of shelf.piles) {
+            x += pileWidth(pile.style, pile.records.length) + PILE_GAP;
+        }
+        for (const thing of layout.things) {
+            if (thing.shelf !== row) continue;
+            x += kindOf(thing).size + PILE_GAP;
+        }
+        fullest = Math.max(fullest, x);
+    });
+    return Math.max(28, fullest * SPARE_ROOM + 8);
+}
+
+let keepView = false; // set by drop(): the shelf may grow, but the camera stays where it is
+
 function drawShelf3d(items, justBought) {
     fitCanvas();
     world.clear();
@@ -856,24 +876,9 @@ function drawShelf3d(items, justBought) {
     const byKey = {};
     for (let i = 0; i < items.length; i++) byKey[recordKey(items[i])] = i;
 
-    // The shelf grows with your fullest shelf: just long enough for everything on it side by
-    // side. Anything moved past the end is kept on the shelf (see placePiles and the things).
-    let fullest = 0;
-    layout.shelves.forEach(function (shelf, row) {
-        let x = 0;
-        for (const pile of shelf.piles) {
-            const width = pileWidth(pile.style, pile.records.length);
-            x += width + PILE_GAP;
-        }
-        for (const thing of layout.things) {
-            if (thing.shelf !== row) continue;
-            x += kindOf(thing).size + PILE_GAP;
-        }
-        fullest = Math.max(fullest, x);
-    });
     const rows = layout.shelves.length;
     // You can set it in the edit menu (layout.width), even shorter than what's on it
-    const needed = Math.max(28, fullest * SPARE_ROOM + 8);
+    const needed = neededLength();
     const length = typeof layout.width === "number" ? layout.width : needed;
     window.shelfSize = { length: length, needed: needed }; // so shelf.js can show and step the width
     const firstX = -length / 2 + 4; // where the first pile starts
@@ -1058,8 +1063,9 @@ function drawShelf3d(items, justBought) {
     if (length !== shelfLength || rows !== shelfRows) {
         shelfLength = length;
         shelfRows = rows;
-        aimCamera();
+        if (!keepView) aimCamera();
     }
+    keepView = false;
 }
 window.drawShelf3d = drawShelf3d; // so shelf.js can call it
 
@@ -1555,8 +1561,12 @@ function sortPiles(shelf) {
 
 // Let go of what you're moving: remember where it all is now, then save and draw again
 function drop(d) {
-    // Every pile keeps where it is now, so only what you moved moves
+    // Every pile and thing keeps where it is now, so only what you moved moves. (A thing that
+    // was never moved sits just after the CDs, so without this it would follow them around.)
     for (const p of piles) p.pile.x = p.left - shelfMin;
+    for (const t of things) {
+        if (!d.parts.includes(t)) t.thing.x = t.left - shelfMin;
+    }
 
     if (d.pile) {
         const to = layout.shelves[d.pile.row + d.delta];
@@ -1610,13 +1620,7 @@ function drop(d) {
                 });
             } else {
                 // Out of their piles, into a new one (in the style of their pile, if they all came from one)
-                for (const shelf of layout.shelves) {
-                    for (const pile of shelf.piles) {
-                        pile.records = pile.records.filter(function (key) {
-                            return !keys.includes(key);
-                        });
-                    }
-                }
+                sources.forEach(leaveTheRest(keys));
                 const style = only ? only.pile.style : "upright";
                 left = Math.max(shelfMin, Math.min(left, shelfMax - pileWidth(style, keys.length)));
                 layout.shelves[row].piles.push({ style: style, records: keys, x: left - shelfMin });
@@ -1624,8 +1628,70 @@ function drop(d) {
         }
     }
     for (const shelf of layout.shelves) sortPiles(shelf);
+    keepShelfLength();
     renderShelf([]); // shelf.js: tidies away empty piles, saves the layout and draws the shelf again
     showPicked();
+}
+
+// Take the CDs in `keys` out of a pile without moving the ones left behind. In a stack, the ones
+// above settle onto the ones below. In a row, the ones left stay standing where they are: each
+// unbroken run of them becomes a pile of its own, starting where its first case is now. Only the
+// run that ends with a leaning pile's last case keeps leaning; the others had nothing tipped on them.
+function leaveTheRest(keys) {
+    return function (info) {
+        const pile = info.pile;
+        if (pile.style === "stacked") {
+            pile.records = pile.records.filter(function (key) {
+                return !keys.includes(key);
+            });
+            return;
+        }
+        const leaner = pile.style === "leaning" && info.parts.length > 1 ? info.parts[info.parts.length - 1] : null;
+        const runs = [];
+        let run = null;
+        for (const c of info.parts) { // in the pile's order, left to right
+            const key = recordKey(c.record);
+            if (keys.includes(key)) {
+                run = null;
+                continue;
+            }
+            if (!run) {
+                run = { left: c === leaner ? c.box.min.x : c.restX - CASE_W / 2, records: [], leans: false };
+                runs.push(run);
+            }
+            run.records.push(key);
+            if (c === leaner) run.leans = true;
+        }
+        const shelf = layout.shelves[info.row];
+        const at = shelf.piles.indexOf(pile);
+        shelf.piles.splice.apply(shelf.piles, [at, 1].concat(runs.map(function (r) {
+            return { style: r.leans ? "leaning" : "upright", records: r.records, x: r.left - shelfMin };
+        })));
+    };
+}
+
+// Moving a pile to another shelf can change how long the shelves need to be. Everything's place
+// is counted from the shelf's left end, and the shelf grows from its middle, so when it grows,
+// count everything again from the new left end and it all stays put. It doesn't shrink: that
+// would squeeze what's near the ends inward. (The Fit button in the edit menu still can.)
+function keepShelfLength() {
+    keepView = true;
+    if (typeof layout.width === "number") return;
+    const next = neededLength();
+    if (next < shelfLength) {
+        layout.width = shelfLength;
+        return;
+    }
+    const by = (next - shelfLength) / 2;
+    if (!by) return;
+    for (const shelf of layout.shelves) {
+        for (const pile of shelf.piles) {
+            if (typeof pile.x === "number") pile.x += by;
+        }
+    }
+    for (const thing of layout.things) {
+        if (typeof thing.x === "number") thing.x += by;
+    }
 }
 
 // Remember where some piles and things are now, with the ones in `newLefts` (a Map from
