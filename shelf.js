@@ -28,6 +28,29 @@ const autoWidthButton = document.getElementById("auto-width");
 const WIDTH_STEP = 5; // cm: shelves made wider to fit something are rounded up to this
 const MIN_WIDTH = 10; // cm, the shortest a shelf can be
 
+// What the shelves can be built from (frames.js builds each), and the woods they come in.
+// shelf3d.js reads WOODS for the colour. Steel racks keep their steel but use the wood for planks.
+const FRAME_TYPES = [
+    { id: "wall", title: "Wall shelf", wood: true },
+    { id: "cubby", title: "Bookcase", wood: true, dividers: true },
+    { id: "mesh", title: "Mesh rack", wood: false },
+    { id: "rack", title: "Steel rack", wood: true },
+];
+const WOODS = [
+    { id: "white", title: "White", color: 0xf4efe6, painted: true },
+    { id: "birch", title: "Birch", color: 0xe6cfa6 },
+    { id: "pine", title: "Pine", color: 0xd8b07a },
+    { id: "oak", title: "Oak", color: 0xb98a55 },
+    { id: "cherry", title: "Cherry", color: 0x95553a },
+    { id: "walnut", title: "Walnut", color: 0x5f4232 },
+    { id: "ebony", title: "Ebony", color: 0x2f2724 },
+];
+const MAX_DIVIDERS = 6;
+const frameButtonsEl = document.getElementById("frame-buttons");
+const woodButtonsEl = document.getElementById("wood-buttons");
+const dividerPickerEl = document.getElementById("divider-picker");
+const dividerCountEl = document.getElementById("divider-count");
+
 // Everything on the shelf: your records
 function shelfItems() {
     return owned;
@@ -156,6 +179,10 @@ function setPickMode(mode) {
 //
 // `layout.width` (optional) is how long the shelves are, in centimetres, set in the edit menu.
 // Without it, they're just long enough for what's on them.
+//
+// `layout.frame` is what the shelves are built from: { type: "cubby", wood: "walnut" } (see
+// FRAME_TYPES and WOODS). In a bookcase, each shelf can have `dividers`: how many upright
+// boards split it up, evenly spaced.
 
 const PILE_STYLES = ["upright", "leaning", "stacked"];
 
@@ -223,6 +250,16 @@ function tidyLayout() {
         if (thing.cover !== undefined && !MAGAZINES[thing.cover]) thing.cover = 0; // a cover that's gone
         return kindOf(thing) && thing.shelf < layout.shelves.length;
     });
+
+    // The frame: a kind and a wood we know, and a sensible number of dividers
+    if (!layout.frame || typeof layout.frame !== "object") layout.frame = { type: "wall", wood: "white" };
+    if (!FRAME_TYPES.some(function (f) { return f.id === layout.frame.type; })) layout.frame.type = "wall";
+    if (!WOODS.some(function (w) { return w.id === layout.frame.wood; })) layout.frame.wood = "white";
+    for (const shelf of layout.shelves) {
+        const n = Math.round(Number(shelf.dividers) || 0);
+        if (n > 0) shelf.dividers = Math.min(n, MAX_DIVIDERS);
+        else delete shelf.dividers;
+    }
 
     targetShelf = Math.min(targetShelf, layout.shelves.length - 1);
     saveLayout();
@@ -404,9 +441,104 @@ function showWidth() {
     autoWidthButton.disabled = typeof layout.width !== "number" && widthGoal === null;
 }
 
+// ---------- The frame: what the shelves are built from ----------
+
+function frameKind() {
+    const type = layout.frame && layout.frame.type;
+    return FRAME_TYPES.find(function (f) { return f.id === type; }) || FRAME_TYPES[0];
+}
+
+function setFrame(type) {
+    if (!layout.frame) layout.frame = { type: "wall", wood: "white" };
+    layout.frame.type = type;
+    // Racks look odd in white paint: give them plain pine planks the first time
+    if (type === "rack" && layout.frame.wood === "white") layout.frame.wood = "pine";
+    saveLayout();
+    renderShelf([]);
+    showPicked();
+}
+
+function setWood(id) {
+    if (!layout.frame) layout.frame = { type: "wall", wood: "white" };
+    layout.frame.wood = id;
+    saveLayout();
+    renderShelf([]);
+    showPicked();
+}
+
+// Change the number of dividers on the chosen shelf (or on all of them)
+function setDividers(n, everywhere) {
+    n = Math.max(0, Math.min(MAX_DIVIDERS, n));
+    for (let k = 0; k < layout.shelves.length; k++) {
+        if (!everywhere && k !== targetShelf) continue;
+        if (n) layout.shelves[k].dividers = n;
+        else delete layout.shelves[k].dividers;
+    }
+    saveLayout();
+    renderShelf([]);
+    showPicked();
+}
+
+function dividerCount() {
+    return layout.shelves[targetShelf].dividers || 0;
+}
+
+for (const kind of FRAME_TYPES) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "ghost";
+    button.dataset.frame = kind.id;
+    button.textContent = kind.title;
+    button.addEventListener("click", function () {
+        setFrame(kind.id);
+    });
+    frameButtonsEl.appendChild(button);
+}
+for (const wood of WOODS) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "ghost wood-swatch";
+    button.dataset.wood = wood.id;
+    button.title = wood.title;
+    button.setAttribute("aria-label", wood.title);
+    const hex = "#" + wood.color.toString(16).padStart(6, "0");
+    button.style.background = hex;
+    button.style.setProperty("--wood", hex);
+    button.addEventListener("click", function () {
+        setWood(wood.id);
+    });
+    woodButtonsEl.appendChild(button);
+}
+document.getElementById("fewer-dividers").addEventListener("click", function () {
+    setDividers(dividerCount() - 1, false);
+});
+document.getElementById("more-dividers").addEventListener("click", function () {
+    setDividers(dividerCount() + 1, false);
+});
+document.getElementById("dividers-everywhere").addEventListener("click", function () {
+    setDividers(dividerCount(), true);
+});
+
+function showFrame() {
+    const kind = frameKind();
+    for (const button of frameButtonsEl.children) {
+        button.setAttribute("aria-pressed", String(button.dataset.frame === kind.id));
+    }
+    for (const button of woodButtonsEl.children) {
+        button.setAttribute("aria-pressed", String(button.dataset.wood === ((layout.frame && layout.frame.wood) || "white")));
+        button.disabled = !kind.wood;
+    }
+    dividerPickerEl.hidden = !kind.dividers;
+    const n = dividerCount();
+    dividerCountEl.textContent = n === 0 ? "None" : n + (n === 1 ? " divider" : " dividers");
+    document.getElementById("fewer-dividers").disabled = n === 0;
+    document.getElementById("more-dividers").disabled = n === MAX_DIVIDERS;
+}
+
 // A new, empty shelf under the others. New piles go on it.
 function addShelf() {
-    layout.shelves.push({ piles: [] });
+    const last = layout.shelves[layout.shelves.length - 1];
+    layout.shelves.push({ piles: [], dividers: last && last.dividers }); // the same dividers as the one above
     targetShelf = layout.shelves.length - 1;
     saveLayout();
     renderShelf([]);
@@ -782,6 +914,7 @@ function showPicked() {
     prevShelfButton.disabled = targetShelf === 0;
     nextShelfButton.disabled = targetShelf === layout.shelves.length - 1;
     removeShelfButton.hidden = layout.shelves.length < 2 || !shelfIsEmpty(targetShelf);
+    showFrame();
     // A thing there's only one of can't be put on the shelf it's already on
     for (const button of thingButtonsEl.children) {
         let here = false;

@@ -16,6 +16,7 @@ import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { makeFrame, dividerXs, onPartsLoaded, BOARD as DIVIDER_T } from "./frames.js";
 
 const canvas = document.getElementById("shelf3d");
 const listEl = document.getElementById("shelf");
@@ -135,7 +136,6 @@ const plasticFaces = [clearPlastic, clearPlastic, plasticEdge, plasticEdge, plas
 const blackPlastic = new THREE.MeshStandardMaterial({ color: 0x0e0e10, roughness: 0.5 }); // the tray inside
 const hingePlastic = new THREE.MeshStandardMaterial({ color: 0x060607, roughness: 0.4 });  // the hinge strip
 const silver = new THREE.MeshStandardMaterial({ color: 0xd8d8dc, metalness: 1, roughness: 0.18 }); // the disc
-const shelfWhite = new THREE.MeshStandardMaterial({ color: 0xf4efe6, roughness: 0.75, envMapIntensity: 2.2 });
 const shelfShadow = new THREE.ShadowMaterial({ color: 0x3a2e20, opacity: 0.32, depthWrite: false });
 showShadows();
 
@@ -340,35 +340,6 @@ function makeCase(record) {
     }
     group.add(tray, disc, booklet, hinge, spine, backCard, lid, back);
     return group;
-}
-
-// A thick white plank with a low lip along the back. Its top is at y = 0.
-function makeShelf(length) {
-    const plank = new THREE.Mesh(new THREE.BoxGeometry(length, SHELF_H, SHELF_D), shelfWhite);
-    plank.position.y = -SHELF_H / 2;
-
-    const lip = new THREE.Mesh(new THREE.BoxGeometry(length, LIP_H, LIP_D), shelfWhite);
-    lip.position.set(0, LIP_H / 2, -SHELF_D / 2 + LIP_D / 2);
-
-    plank.castShadow = true;
-    plank.receiveShadow = true;
-    lip.castShadow = true;
-    lip.receiveShadow = true;
-
-    // The room light is bright enough to wash out the sun's shadows, so thin see-through
-    // sheets lie on the plank's top and the lip's front that draw nothing but shadow
-    const topShadow = new THREE.Mesh(new THREE.PlaneGeometry(length, SHELF_D - LIP_D), shelfShadow);
-    topShadow.rotation.x = -Math.PI / 2;
-    topShadow.position.set(0, 0.02, LIP_D / 2);
-    const lipShadow = new THREE.Mesh(new THREE.PlaneGeometry(length, LIP_H), shelfShadow);
-    lipShadow.position.set(0, LIP_H / 2, -SHELF_D / 2 + LIP_D + 0.02);
-    topShadow.receiveShadow = true;
-    lipShadow.receiveShadow = true;
-    topShadow.raycast = lipShadow.raycast = function () {}; // clicks go through to the shelf
-
-    const shelf = new THREE.Group();
-    shelf.add(plank, lip, topShadow, lipShadow);
-    return shelf;
 }
 
 // ---------- Building a book ----------
@@ -797,6 +768,8 @@ let piles = [];    // every pile drawn: its shelf, where it starts, how wide, an
 let shelfLength = 0;
 let shelfMin = 0, shelfMax = 0; // how far along the shelf piles and things can go (firstX, lastX)
 let shelfRows = 0;
+let shelfFrame = "wall"; // the kind of frame last drawn, so a new kind re-aims the camera
+let frameBox = null;     // what the frame fills, for aiming the camera
 let tallest = CASE_H;
 
 // How far a case or thing that was drawn at `old` is from its new resting spot, so it can start
@@ -822,17 +795,41 @@ function pileWidth(style, count) {
 // Where each pile on a shelf starts (its left edge). A pile you've moved remembers its spot
 // in pile.x, counted from `min`, and stays exactly there, even on top of another pile. The others
 // go just after the pile before them. All stay before `max`, which leaves room for things.
-function placePiles(piles, min, max) {
+function placePiles(piles, min, max, walls) {
     let x = min;
     const lefts = [];
     for (const pile of piles) {
         const width = pileWidth(pile.style, pile.records.length);
-        let left = x;
+        let left = pastWalls(x, width, walls);
         if (typeof pile.x === "number") left = Math.max(min, Math.min(min + pile.x, max - width));
         lefts.push(left);
         x = left + width + PILE_GAP;
     }
     return lefts;
+}
+
+// The bookcase's dividers on a shelf, as [left, right] spans that piles and things placed in
+// a row skip over (ones you've moved stay where you put them)
+function dividerWalls(row, length) {
+    const shelf = layout.shelves[row];
+    if (frameType() !== "cubby" || !shelf || !shelf.dividers) return [];
+    return dividerXs(shelf.dividers, length).map(function (x) {
+        return [x - DIVIDER_T / 2 - 0.4, x + DIVIDER_T / 2 + 0.4];
+    });
+}
+// Move `left` right until something `width` wide starting there misses every wall
+function pastWalls(left, width, walls) {
+    for (const wall of walls || []) {
+        if (left < wall[1] && left + width > wall[0]) left = wall[1];
+    }
+    return left;
+}
+function frameType() {
+    return (layout.frame && layout.frame.type) || "wall";
+}
+function frameWood() {
+    const id = layout.frame && layout.frame.wood;
+    return WOODS.find(function (w) { return w.id === id; }) || WOODS[0]; // WOODS is in shelf.js
 }
 
 // A small, steady wobble for each case in a stack, so it looks put down by hand.
@@ -857,7 +854,30 @@ function neededLength() {
         }
         fullest = Math.max(fullest, x);
     });
-    return Math.max(28, fullest * SPARE_ROOM + 8);
+    let length = Math.max(28, fullest * SPARE_ROOM + 8);
+    // In a bookcase, nothing (unmoved) stands across a divider, so space beside them goes
+    // to waste: grow until everything fits in the compartments
+    layout.shelves.forEach(function (shelf, row) {
+        if (frameType() !== "cubby" || !shelf.dividers) return;
+        while (length < 2000 && !fitsBetweenDividers(row, length)) length += 2;
+    });
+    return length;
+}
+
+// Would shelf `row`'s piles and things, placed in a row, fit on a shelf `length` long?
+function fitsBetweenDividers(row, length) {
+    const walls = dividerWalls(row, length);
+    const lastX = length / 2 - 4;
+    let x = -length / 2 + 4;
+    for (const pile of layout.shelves[row].piles) {
+        const width = pileWidth(pile.style, pile.records.length);
+        x = pastWalls(x, width, walls) + width + PILE_GAP;
+    }
+    for (const thing of layout.things) {
+        if (thing.shelf !== row) continue;
+        x = pastWalls(x, kindOf(thing).size, walls) + kindOf(thing).size + PILE_GAP;
+    }
+    return x - PILE_GAP <= lastX;
 }
 
 let keepView = false; // set by drop(): the shelf may grow, but the camera stays where it is
@@ -933,18 +953,33 @@ function drawShelf3d(items, justBought) {
         pileInfo.parts.push(cases[index]);
     }
 
+    // The frame: planks, posts, sides, dividers (frames.js), in the kind and wood you chose
+    const walls = layout.shelves.map(function (shelf, row) {
+        return dividerWalls(row, length);
+    });
+    const frame = makeFrame({
+        type: frameType(),
+        woodColor: frameWood().color, painted: !!frameWood().painted,
+        length: length, rows: rows, rowGap: ROW_GAP,
+        depth: SHELF_D, lipD: LIP_D, lipH: LIP_H, shelfH: SHELF_H,
+        dividers: layout.shelves.map(function (shelf, row) {
+            return frameType() === "cubby" ? dividerXs(shelf.dividers || 0, length) : [];
+        }),
+        shadowMaterial: shelfShadow,
+    });
+    world.add(frame.group);
+    frameBox = frame.box;
+
     layout.shelves.forEach(function (shelf, row) {
         const shelfY = -row * ROW_GAP;
-        const plank = makeShelf(length);
-        plank.position.y = shelfY;
+        const plank = frame.rows[row];
         plank.userData.shelf = row;
-        plank.children.forEach(function (part) {
+        plank.traverse(function (part) {
             part.userData.shelf = row; // so a click on the plank or its lip knows which shelf
         });
-        world.add(plank);
         shelves.push(plank);
 
-        const lefts = placePiles(shelf.piles, firstX, lastX);
+        const lefts = placePiles(shelf.piles, firstX, lastX, walls[row]);
         let x = firstX;
         let furthest = firstX;
         shelf.piles.forEach(function (pile, p) {
@@ -1037,7 +1072,7 @@ function drawShelf3d(items, justBought) {
         holder.position.set(0, -row * ROW_GAP, z);
         const box = new THREE.Box3().setFromObject(holder);
         const width = box.max.x - box.min.x;
-        let left = rowEnds[row] - PILE_GAP + THING_GAP;
+        let left = pastWalls(rowEnds[row] - PILE_GAP + THING_GAP, width, walls[row]);
         if (typeof thing.x === "number") left = firstX + thing.x;
         else rowEnds[row] = left + width + PILE_GAP; // the next unmoved thing goes after this one
         left = Math.max(firstX, Math.min(left, lastX - width));
@@ -1060,14 +1095,19 @@ function drawShelf3d(items, justBought) {
 
     // Only re-aim the camera when the shelves change size, so adding or removing
     // a case doesn't jump the view around
-    if (length !== shelfLength || rows !== shelfRows) {
+    if (length !== shelfLength || rows !== shelfRows || frameType() !== shelfFrame) {
         shelfLength = length;
         shelfRows = rows;
+        shelfFrame = frameType();
         if (!keepView) aimCamera();
     }
     keepView = false;
 }
 window.drawShelf3d = drawShelf3d; // so shelf.js can call it
+// The frame's Blender parts load in the background: draw again once they're in
+onPartsLoaded(function () {
+    if (layout && document.body.classList.contains("at-home")) drawShelf3d(shelfItems(), []);
+});
 
 // ---------- Aiming the camera ----------
 
@@ -1080,6 +1120,7 @@ function aimCamera() {
         new THREE.Vector3(-shelfLength / 2, -(shelfRows - 1) * ROW_GAP - SHELF_H, -SHELF_D / 2),
         new THREE.Vector3(shelfLength / 2, tallest + LIFT, SHELF_D / 2)
     );
+    if (frameBox) box.union(frameBox);
     const center = box.getCenter(new THREE.Vector3());
     const radius = box.getSize(new THREE.Vector3()).length() / 2;
 

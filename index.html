@@ -162,6 +162,20 @@
             <span class="width-name" id="width-name" aria-live="polite"></span>
             <button type="button" class="ghost" id="auto-width">Fit</button>
           </div>
+          <!-- What the shelves are built from, and in which wood (shelf.js, drawn by frames.js) -->
+          <p class="edit-label" id="frame-label">Frame</p>
+          <div class="home-actions frame-buttons" id="frame-buttons" role="group" aria-labelledby="frame-label"></div>
+          <p class="edit-label" id="wood-label">Wood</p>
+          <div class="home-actions wood-buttons" id="wood-buttons" role="group" aria-labelledby="wood-label"></div>
+          <div id="divider-picker" hidden>
+            <p class="edit-label">Dividers on this shelf</p>
+            <div class="home-actions shelf-picker">
+              <button type="button" class="ghost step" id="fewer-dividers" aria-label="Fewer dividers">−</button>
+              <span class="shelf-name" id="divider-count" aria-live="polite">None</span>
+              <button type="button" class="ghost step" id="more-dividers" aria-label="More dividers">+</button>
+              <button type="button" class="ghost" id="dividers-everywhere">On every shelf</button>
+            </div>
+          </div>
           <p class="edit-label">Things</p>
           <!-- One button for each kind of thing in THINGS (shelf.js makes them) -->
           <div class="home-actions" id="thing-buttons"></div>
@@ -236,7 +250,7 @@
     <script src="api.js?v=8"></script>
     <script src="music.js?v=8"></script>
     <script src="book.js?v=8"></script>
-    <script src="shelf.js?v=8"></script>
+    <script src="shelf.js?v=9"></script>
     <script src="shelves.js?v=8"></script>
     <script src="player.js?v=8"></script>
     <script type="importmap">
@@ -247,7 +261,7 @@
         }
       }
     </script>
-    <script type="module" src="shelf3d.js?v=8"></script>
+    <script type="module" src="shelf3d.js?v=9"></script>
     <script type="module" src="share.js?v=8"></script>
     <script type="module" src="account.js?v=8"></script>
   </body>
