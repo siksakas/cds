@@ -16,10 +16,29 @@ import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { makeFrame, dividerXs, onPartsLoaded, BOARD as DIVIDER_T } from "./frames.js";
 
 const canvas = document.getElementById("shelf3d");
 const listEl = document.getElementById("shelf");
+
+// ---------- Loading ----------
+
+// Until the first batch of files (the room photo, the shelf parts, the models) is in, a little
+// bar under the shelf says so. Every three.js loader reports to DefaultLoadingManager. Covers
+// that load later (when you buy a CD) report there too, so the bar is only used the first time.
+const loadingEl = document.getElementById("shelf-loading");
+const loadingBar = loadingEl && loadingEl.querySelector(".shelf-loading-bar span");
+function doneLoading() {
+    if (!loadingEl || loadingEl.classList.contains("done")) return;
+    loadingEl.classList.add("done");
+    setTimeout(function () { loadingEl.remove(); }, 400);
+}
+THREE.DefaultLoadingManager.onProgress = function (url, loaded, total) {
+    if (loadingBar) loadingBar.style.transform = "scaleX(" + loaded / total + ")";
+};
+THREE.DefaultLoadingManager.onLoad = doneLoading;
+setTimeout(doneLoading, 20000); // a file that never answers shouldn't leave the bar up forever
 
 // ---------- Sizes, in centimetres ----------
 
@@ -555,8 +574,13 @@ for (const kind of THINGS) {
     for (const m of kind.models || []) modelFiles.push({ file: m.file, size: m.size || kind.size, turn: m.turn || 0 });
 }
 
+// The models are compressed with meshopt (gltf-transform optimize --compress meshopt), so the
+// loader needs its decoder. shelf_parts.glb (frames.js) isn't: its parts are used without their
+// node transforms, which meshopt's quantizing relies on.
+const gltfLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+
 for (const { file, size: realSize, turn } of modelFiles) {
-    new GLTFLoader().load(file, function (gltf) {
+    gltfLoader.load(file, function (gltf) {
         const model = gltf.scene;
         model.rotation.y = turn;
 

@@ -4,9 +4,26 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>cd shelf</title>
-    <!-- ?v=N makes browsers fetch fresh copies instead of mixing old cached files with new
-         ones. Raise it (here and on the scripts at the bottom) whenever you deploy. -->
-    <link rel="stylesheet" href="style.css?v=8" />
+    <meta name="description" content="Dig for CDs in a record store and arrange them on a 3D shelf you build yourself." />
+    <link rel="icon" href="icons/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+    <meta name="theme-color" content="#f2f0ea" />
+    <!-- What a link to the site shows when it's pasted into a chat or a post. Crawlers need
+         full URLs: if the site moves to another address, change the two below. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="cd shelf" />
+    <meta property="og:title" content="cd shelf" />
+    <meta property="og:description" content="Your CDs, on a shelf you build." />
+    <meta property="og:url" content="https://cdshelf-fc356.web.app/" />
+    <meta property="og:image" content="https://cdshelf-fc356.web.app/icons/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="cd shelf: your CDs, on a shelf you build" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <!-- No ?v=N on the files: firebase.json tells browsers to check for a newer copy of the
+         code every time (a quick "not changed" answer when it hasn't), so a deploy shows up
+         straight away. -->
+    <link rel="stylesheet" href="style.css" />
     <!-- Marker handwriting, for Polaroid captions (shelf3d.js) -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -229,6 +246,11 @@
         <div class="shelf" id="shelf"></div>
         <!-- The shelf in 3D (drawn by shelf3d.js); the hidden list above is for keyboards and screen readers -->
         <canvas class="shelf3d" id="shelf3d" aria-hidden="true"></canvas>
+        <!-- Shown until the 3D files have loaded (shelf3d.js) -->
+        <div class="shelf-loading" id="shelf-loading" role="status">
+          <span>Setting up your shelf…</span>
+          <span class="shelf-loading-bar"><span></span></span>
+        </div>
       </div>
       <!-- The record player (player.js): shows up when you click a CD on the shelf.
            Click the card or the CD again to put it away, or another CD to switch.
@@ -247,12 +269,12 @@
       </div>
     </section>
 
-    <script src="api.js?v=8"></script>
-    <script src="music.js?v=8"></script>
-    <script src="book.js?v=8"></script>
-    <script src="shelf.js?v=9"></script>
-    <script src="shelves.js?v=8"></script>
-    <script src="player.js?v=8"></script>
+    <script src="api.js"></script>
+    <script src="music.js"></script>
+    <script src="book.js"></script>
+    <script src="shelf.js"></script>
+    <script src="shelves.js"></script>
+    <script src="player.js"></script>
     <script type="importmap">
       {
         "imports": {
@@ -261,8 +283,8 @@
         }
       }
     </script>
-    <script type="module" src="shelf3d.js?v=9"></script>
-    <script type="module" src="share.js?v=8"></script>
-    <script type="module" src="account.js?v=8"></script>
+    <script type="module" src="shelf3d.js"></script>
+    <script type="module" src="share.js"></script>
+    <script type="module" src="account.js"></script>
   </body>
 </html>

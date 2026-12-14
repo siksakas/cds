@@ -325,10 +325,12 @@ export function makeFrame(o) {
         const x0 = L / 2 + 0.2; // the posts' outside corners
         const z0 = D / 2;
         rowGroups.forEach(function (r) {
-            const planks = 3, gap = 0.5;
-            const pw = (D - gap * (planks - 1)) / planks;
+            // The planks stop just short of the front and back, so their edges don't share a
+            // plane with the posts' outer faces (that flickers)
+            const planks = 3, gap = 0.5, inset = 0.15;
+            const pw = (D - inset * 2 - gap * (planks - 1)) / planks;
             for (let k = 0; k < planks; k++) {
-                r.add(block(L, PL, pw, 0, -PL / 2, -D / 2 + pw / 2 + k * (pw + gap), wood, "x"));
+                r.add(block(L, PL, pw, 0, -PL / 2, -D / 2 + inset + pw / 2 + k * (pw + gap), wood, "x"));
             }
             // Front and back angle rails: a flat flange under the planks and an upright one outside
             for (const s of [-1, 1]) {

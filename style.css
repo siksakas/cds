@@ -11,6 +11,12 @@ body {
     overflow: hidden;
 }
 
+/* Opening on the shelf: start on its colour, so the page doesn't flash dark while the
+   shelf fades in (index.html adds at-home before anything is drawn) */
+body.at-home {
+    background: #efeee9;
+}
+
 /* The store is a full-screen layer on top of the shelf (.home) */
 .dig {
     position: fixed;
@@ -656,6 +662,44 @@ body.books-open .dig.records {
     overflow: hidden;
 }
 
+
+/* "Setting up your shelf…" with a thin bar, under the shelf while its files load (shelf3d.js) */
+.shelf-loading {
+    position: absolute;
+    left: 50%;
+    bottom: 48px;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 12px;
+    color: #55534e;
+    pointer-events: none;
+    transition: opacity 0.4s;
+}
+
+.shelf-loading.done {
+    opacity: 0;
+}
+
+.shelf-loading-bar {
+    width: 140px;
+    height: 2px;
+    background: #e2e0da;
+    border-radius: 1px;
+    overflow: hidden;
+}
+
+.shelf-loading-bar span {
+    display: block;
+    height: 100%;
+    background: #1d1c1a;
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 0.3s;
+}
 
 .shelf3d {
     display: block;
