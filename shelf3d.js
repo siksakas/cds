@@ -777,6 +777,8 @@ function makePolaroid(photo, caption) {
 
 const PILE_GAP = 2.5;           // space between piles on a shelf
 const SPARE_ROOM = 1;           // the shelf is this many times as long as what's on it (plus its ends)
+const BASE_LENGTH = 60;         // cm: a shelf that fits itself to what's on it is never shorter than this,
+                                // so a new or nearly empty one still looks like a real shelf with room to fill
 const LEAN = 0.3;               // how far a leaning case tips over (radians, about 17°)
 const THING_GAP = 0.5;          // space between the CDs and a thing next to them
 const STACK_GAP = 0.02;         // a hair between stacked cases, so they don't flicker into each other
@@ -878,7 +880,7 @@ function neededLength() {
         }
         fullest = Math.max(fullest, x);
     });
-    let length = Math.max(28, fullest * SPARE_ROOM + 8);
+    let length = Math.max(BASE_LENGTH, fullest * SPARE_ROOM + 8);
     // In a bookcase, nothing (unmoved) stands across a divider, so space beside them goes
     // to waste: grow until everything fits in the compartments
     layout.shelves.forEach(function (shelf, row) {
