@@ -19,10 +19,13 @@
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="A wooden bookcase in cd shelf, with CDs standing, leaning and stacked, a Discman, cameras and a Polaroid" />
     <meta name="twitter:card" content="summary_large_image" />
-    <!-- No ?v=N on the files. On GitHub Pages, browsers keep a copy for up to 10 minutes, so
-         a deploy reaches everyone within 10 minutes. (On Firebase Hosting, firebase.json makes
-         them check for a newer copy every time, so it shows up straight away.) -->
-    <link rel="stylesheet" href="style.css" />
+    <!-- ?v= on the files: GitHub Pages lets browsers keep a copy for up to 10 minutes, so
+         right after a deploy a browser could mix the new page with an old style.css. A new
+         ?v= makes it fetch them all fresh. Change it (here, in the scripts and in the import
+         map at the bottom) each time you deploy, to today's date, say:
+           sed -i '' "s/?v=[0-9][0-9]*/?v=$(date +%Y%m%d%H%M)/g" index.html
+         (On Firebase Hosting, firebase.json already makes browsers check every time.) -->
+    <link rel="stylesheet" href="style.css?v=20261215" />
     <!-- Marker handwriting, for Polaroid captions (shelf3d.js) -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -279,22 +282,25 @@
       </div>
     </section>
 
-    <script src="api.js"></script>
-    <script src="music.js"></script>
-    <script src="book.js"></script>
-    <script src="shelf.js"></script>
-    <script src="shelves.js"></script>
-    <script src="player.js"></script>
+    <script src="api.js?v=20261215"></script>
+    <script src="music.js?v=20261215"></script>
+    <script src="book.js?v=20261215"></script>
+    <script src="shelf.js?v=20261215"></script>
+    <script src="shelves.js?v=20261215"></script>
+    <script src="player.js?v=20261215"></script>
     <script type="importmap">
       {
         "imports": {
           "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+          "./frames.js": "./frames.js?v=20261215",
+          "./firebase-app.js": "./firebase-app.js?v=20261215",
+          "./firebase-config.js": "./firebase-config.js?v=20261215"
         }
       }
     </script>
-    <script type="module" src="shelf3d.js"></script>
-    <script type="module" src="share.js"></script>
-    <script type="module" src="account.js"></script>
+    <script type="module" src="shelf3d.js?v=20261215"></script>
+    <script type="module" src="share.js?v=20261215"></script>
+    <script type="module" src="account.js?v=20261215"></script>
   </body>
 </html>
