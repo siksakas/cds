@@ -104,7 +104,7 @@
         <nav class="home-actions icon-menu" id="home-actions" aria-label="Shelf menu">
           <button type="button" class="icon-btn" id="record-store">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="0.6"/></svg>
-            <span class="label">Record store</span>
+            <span class="label">Add CDs</span>
           </button>
           <button type="button" class="icon-btn" id="book-store">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h6a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H3z"/><path d="M21 5h-6a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h7z"/></svg>
@@ -129,16 +129,20 @@
             <span class="label">Shadows (`)</span>
           </button>
           <!-- Sign in with Google, to keep your shelf in your account (account.js).
-               Hovering it brings out Edit username next to it (shelves.js). -->
+               Hovering it opens it into a card with Edit username under it (shelves.js). -->
           <div class="account-group">
-            <button type="button" class="icon-btn" id="account" hidden>
-              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
-              <span class="label">Sign in with Google</span>
-            </button>
-            <button type="button" class="icon-btn" id="edit-username">
-              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="8.5" cy="11" r="1.8"/><path d="M5.8 15.5a2.7 2.7 0 0 1 5.4 0M14 10.5h4M14 13.5h3"/></svg>
-              <span class="label">Edit username</span>
-            </button>
+            <div class="account-card">
+              <button type="button" class="icon-btn" id="account" hidden>
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+                <span class="label">Sign in with Google</span>
+              </button>
+              <div class="account-menu">
+                <button type="button" class="account-menu-item" id="edit-username" disabled title="Sign in to edit your username">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="8.5" cy="11" r="1.8"/><path d="M5.8 15.5a2.7 2.7 0 0 1 5.4 0M14 10.5h4M14 13.5h3"/></svg>
+                  <span>Edit username</span>
+                </button>
+              </div>
+            </div>
           </div>
           <!-- <button type="button" class="icon-btn" id="edit-room">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="13" height="5" rx="1"/><path d="M17 5.5h2.5v5H11v3"/><rect x="9.5" y="13.5" width="3" height="7" rx="1"/></svg>

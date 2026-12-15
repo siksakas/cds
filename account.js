@@ -16,6 +16,7 @@ import { app, db, configured } from "./firebase-app.js";
 
 const accountButton = document.getElementById("account");
 const accountLabel = accountButton.querySelector(".label");
+const editUsernameButton = document.getElementById("edit-username"); // greyed out until you sign in
 const SAVE_DELAY = 1500; // ms to wait after a change before saving, so a drag is one save
 
 let user = null;
@@ -83,6 +84,8 @@ function showAccount() {
     accountLabel.textContent = user
         ? "Sign out (" + (user.displayName || user.email || "you").split(" ")[0] + ")"
         : "Sign in with Google";
+    editUsernameButton.disabled = !user;
+    editUsernameButton.title = user ? "" : "Sign in to edit your username";
 }
 
 async function signInOrOut() {
