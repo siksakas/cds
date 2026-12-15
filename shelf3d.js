@@ -1805,16 +1805,70 @@ function restylePicked() {
     const list = pickedPiles();
     if (list.length === 0) return;
     const style = RESTYLE_NEXT[list[0].pile.style] || "stacked";
-    for (const p of piles) p.pile.x = p.left - shelfMin; // the others stay where they are
+    // Everything keeps where it is now, so only what has to move moves. (A thing that was never
+    // moved sits just after the CDs, so without this it would follow them around.)
+    for (const p of piles) p.pile.x = p.left - shelfMin;
+    for (const t of things) t.thing.x = t.left - shelfMin;
+    list.sort(function (a, b) {
+        return a.left - b.left; // left to right, so each push is measured from where things are by then
+    });
     for (const info of list) {
+        const pile = info.pile;
+        const count = pile.records.length;
+        const oldLeft = pile.x;
+        const oldRight = oldLeft + pileWidth(pile.style, count);
+        const width = pileWidth(style, count);
+        // Whatever is to its left on this shelf (or the shelf's end) is as far left as it can go,
+        // keeping the gap it had
+        let limit = 0;
+        for (const p of piles) {
+            if (p.row !== info.row || p.pile === pile) continue;
+            const right = p.pile.x + pileWidth(p.pile.style, p.pile.records.length);
+            if (right <= oldLeft + 0.01) limit = Math.max(limit, right + Math.min(PILE_GAP, oldLeft - right));
+        }
+        for (const t of things) {
+            if (t.row !== info.row) continue;
+            const right = t.thing.x + kindOf(t.thing).size;
+            if (right <= oldLeft + 0.01) limit = Math.max(limit, right + Math.min(PILE_GAP, oldLeft - right));
+        }
         // A stack and a row aren't the same width: keep the pile's middle where it was, so it
-        // changes shape in place instead of seeming to slide along
-        const count = info.pile.records.length;
-        const middle = info.left + pileWidth(info.pile.style, count) / 2;
-        info.pile.style = style;
-        info.pile.x = middle - pileWidth(style, count) / 2 - shelfMin;
+        // changes shape in place instead of seeming to slide along, unless that would run it into
+        // what's on its left
+        pile.style = style;
+        pile.x = Math.max(limit, (oldLeft + oldRight) / 2 - width / 2);
+        // If it's wider now, push what's to its right along by the difference, so nothing ends up
+        // inside it
+        const push = pile.x + width - oldRight;
+        if (push > 0) {
+            for (const p of piles) {
+                if (p.row === info.row && p.pile !== pile && p.pile.x >= oldRight - 0.01) p.pile.x += push;
+            }
+            for (const t of things) {
+                if (t.row === info.row && t.thing.x >= oldRight - 0.01) t.thing.x += push;
+            }
+        }
     }
+    holdShelfLength();
     renderShelf([]); // shelf.js: saves and draws again (the same CDs stay picked)
+    showWidth(); // shelf.js: the shelf may be longer now
+}
+
+// After piles change size where they stand (R and S), keep the shelves as long as they are.
+// Everything's place is counted from the shelf's left end, and a shelf that fits itself to what's
+// on it grows and shrinks from its middle, so letting it change would move that end and shift
+// every pile. Only make it longer if something now runs past the end.
+function holdShelfLength() {
+    let extent = 0;
+    layout.shelves.forEach(function (shelf, row) {
+        for (const pile of shelf.piles) {
+            if (typeof pile.x === "number") extent = Math.max(extent, pile.x + pileWidth(pile.style, pile.records.length));
+        }
+        for (const thing of layout.things) {
+            if (thing.shelf === row && typeof thing.x === "number") extent = Math.max(extent, thing.x + kindOf(thing).size);
+        }
+    });
+    if (extent > shelfMax - shelfMin) layout.width = Math.ceil((extent + 8) / WIDTH_STEP) * WIDTH_STEP;
+    else if (typeof layout.width !== "number") layout.width = shelfLength;
 }
 window.restylePicked = restylePicked;
 
@@ -1864,17 +1918,7 @@ function splitPicked() {
         split = true;
     }
     if (!split) return;
-    // Make the shelves long enough for everything, now that it's spread out
-    let extent = 0;
-    layout.shelves.forEach(function (shelf, row) {
-        for (const pile of shelf.piles) {
-            if (typeof pile.x === "number") extent = Math.max(extent, pile.x + pileWidth(pile.style, pile.records.length));
-        }
-        for (const thing of layout.things) {
-            if (thing.shelf === row && typeof thing.x === "number") extent = Math.max(extent, thing.x + kindOf(thing).size);
-        }
-    });
-    if (extent > shelfMax - shelfMin) layout.width = Math.ceil((extent + 8) / WIDTH_STEP) * WIDTH_STEP;
+    holdShelfLength(); // long enough for everything, now that it's spread out
     renderShelf([]);
     showWidth(); // shelf.js: the shelf may be longer now
 }

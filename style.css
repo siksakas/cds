@@ -494,6 +494,48 @@ body.books-open .dig.records {
     box-shadow: inset 0 0 0 1px #e2e0da;
 }
 
+/* Sign in / out, with Edit username tucked away beside it until you hover or tab to it */
+.account-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    pointer-events: auto; /* so moving across the gap to Edit username keeps it open */
+}
+
+.account-group:has(#account[hidden]) {
+    display: none;
+}
+
+.account-group #edit-username {
+    opacity: 0;
+    transform: translateX(-6px);
+    transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.account-group:hover #edit-username,
+.account-group:focus-within #edit-username {
+    opacity: 1;
+    transform: none;
+}
+
+/* No hover on touch screens: always show it */
+@media (hover: none), (max-width: 760px) {
+    .account-group {
+        flex-wrap: wrap;
+    }
+
+    .account-group #edit-username {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .account-group #edit-username {
+        transition: none;
+    }
+}
+
 .home-actions .icon-btn:hover:not(:disabled) {
     background: #f4f3ef;
 }
@@ -551,6 +593,22 @@ body.books-open .dig.records {
 /* Editing: the shelf picker, the pile buttons, then Remove and Done */
 .edit-panel[hidden] {
     display: none;
+}
+
+/* The edit panels sit in a card, like the record player's */
+.home-info > .edit-panel {
+    margin-top: 20px;
+    padding: 18px;
+    border: 1px solid #e8e5dd;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.92);
+    box-shadow: 0 10px 30px rgba(29, 28, 26, 0.1);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+}
+
+.edit-panel > :first-child {
+    margin-top: 0 !important;
 }
 
 .edit-panel .home-actions {

@@ -61,3 +61,24 @@ https://freesound.org/people/Faulkin/sounds/336494/
 CC0-1.0: http://creativecommons.org/publicdomain/zero/1.0/
 Edits: None recorded; update if edited.
 ~~~
+
+~~~text
+fs-678248.mp3 — Mouse Click Sound.mp3 by Pixeliota
+https://freesound.org/people/Pixeliota/sounds/678248/
+CC0-1.0: http://creativecommons.org/publicdomain/zero/1.0/
+Edits: None recorded; update if edited.
+~~~
+
+~~~text
+fs-213004.mp3 — Mouse Click.wav by abstraktgeneriert
+https://freesound.org/people/abstraktgeneriert/sounds/213004/
+CC0-1.0: http://creativecommons.org/publicdomain/zero/1.0/
+Edits: None recorded; update if edited.
+~~~
+
+~~~text
+fs-447909.mp3 — Keyboard typing by Breviceps
+https://freesound.org/people/Breviceps/sounds/447909/
+CC0-1.0: http://creativecommons.org/publicdomain/zero/1.0/
+Edits: None recorded; update if edited.
+~~~

@@ -283,6 +283,13 @@ userNameInput.addEventListener("keydown", function (event) {
     if (event.key === "Enter") userNameInput.blur();
 });
 
+// Edit username, next to the sign-in button: opens the Shelves panel at the name field
+document.getElementById("edit-username").addEventListener("click", function () {
+    openShelvesPanel();
+    userNameInput.focus();
+    userNameInput.select();
+});
+
 // ---------- Looking at someone's shared shelf ----------
 // share.js fetches it from a link and calls visitShelf(). It's shown in place of yours (which
 // stays safe in storage, see shelf.js's `visiting`) until you add it or go back to yours.
