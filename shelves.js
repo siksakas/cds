@@ -173,6 +173,28 @@ function loadAllShelvesData(data, question) {
 
 // ---------- The panel ----------
 
+// Delete a saved shelf for good, with its records and arrangement. Never the last one left.
+// If it's the one you're on, go to the one next to it first.
+function deleteShelf(id) {
+    const shelf = shelfById(id);
+    if (!shelf || shelves.list.length < 2 || (visiting && id === shelves.active)) return;
+    const count = shelfContents(id).owned.length;
+    const what = count === 0 ? "It's empty." : "Its " + count + (count === 1 ? " record" : " records") + " and their arrangement will be gone.";
+    if (!confirm("Delete “" + shelf.name + "”? " + what + " This can't be undone.")) return;
+    const at = shelves.list.indexOf(shelf);
+    if (id === shelves.active) {
+        const next = shelves.list[at + 1] || shelves.list[at - 1];
+        switchShelf(next.id); // puts this one away in storage, so it can be removed below
+    }
+    shelves.list.splice(shelves.list.indexOf(shelf), 1);
+    localStorage.removeItem("dig_shelf_" + id);
+    saveShelves(); // and so to your account
+    renderShelfList();
+    const current = shelfListEl.querySelector('[aria-current="true"]');
+    if (current) current.focus();
+}
+
+const TRASH = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 7V4h4v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
 const PENCIL = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>';
 
 function renderShelfList(focusId) {
@@ -199,7 +221,19 @@ function renderShelfList(focusId) {
             startRenaming(row, shelf);
         });
 
-        row.append(pick, rename);
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.classList.add("shelf-rename", "shelf-delete");
+        remove.setAttribute("aria-label", "Delete " + shelf.name);
+        remove.title = "Delete shelf";
+        remove.innerHTML = TRASH;
+        // Never the last shelf, nor yours while you're looking at someone else's
+        remove.hidden = shelves.list.length < 2 || Boolean(visiting && shelf.id === shelves.active);
+        remove.addEventListener("click", function () {
+            deleteShelf(shelf.id);
+        });
+
+        row.append(pick, rename, remove);
         shelfListEl.appendChild(row);
         if (shelf.id === focusId) rename.focus();
     }

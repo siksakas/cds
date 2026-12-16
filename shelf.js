@@ -13,6 +13,7 @@ const prevShelfButton = document.getElementById("prev-shelf");
 const nextShelfButton = document.getElementById("next-shelf");
 const removeShelfButton = document.getElementById("remove-shelf");
 const pileButtons = document.querySelectorAll("[data-pile]");
+const mergeRacksButton = document.getElementById("merge-racks");
 const MOVE_STEP = 3; // cm a pile moves for each click or arrow key
 const thingButtonsEl = document.getElementById("thing-buttons");
 const coverPickerEl = document.getElementById("cover-picker");
@@ -85,6 +86,10 @@ const THINGS = [
     // No model either: shelf3d.js draws it. It shows a photo you choose (thing.photo, a small
     // JPEG kept right in the layout) with a caption written under it (thing.caption).
     { kind: "polaroid", label: "Polaroid", size: 9 },
+    // A section divider, like the boards in a record shop: a thin board a bit taller than the
+    // CDs, sticking out in front, with a label (thing.label) running up it. shelf3d.js draws it.
+    // Dropped in the middle of a pile, it splits the pile and makes room for itself.
+    { kind: "label", label: "divider", size: 0.4 },
 ];
 
 // The 3D model file a thing on the shelf shows, or null for a magazine or pile
@@ -126,11 +131,14 @@ function shelfBooks() {
     });
 }
 
-// Put books you've bought on the first shelf, after the CDs
+// Put books you've bought on the first shelf, after the CDs (or, if that's full, the first one
+// below with room; shelf3d.js decides)
 function shelveBooks(books) {
     tidyLayout();
     for (const book of books) {
-        layout.things.push({ kind: "book", shelf: 0, book: book });
+        const thing = { kind: "book", shelf: 0, book: book };
+        if (window.shelfForNewThing) thing.shelf = shelfForNewThing(thing);
+        layout.things.push(thing);
     }
     saveLayout();
 }
@@ -168,6 +176,7 @@ function setPickMode(mode) {
 //   "upright"  standing side by side, spines out
 //   "leaning"  standing side by side, with the last one leaning against the rest
 //   "stacked"  lying flat, one on top of the other
+//   "racked"   standing in a wire rack, tipped back (the rack is built to fit, see shelf3d.js)
 // Records are named by recordKey(), so the layout survives a reload. shelf3d.js draws it.
 //
 //   { shelves: [ { piles: [ { style: "upright", records: ["4:00A.M.|Taeko Onuki", ...] } ] } ] }
@@ -184,7 +193,7 @@ function setPickMode(mode) {
 // FRAME_TYPES and WOODS). In a bookcase, each shelf can have `dividers`: how many upright
 // boards split it up, evenly spaced.
 
-const PILE_STYLES = ["upright", "leaning", "stacked"];
+const PILE_STYLES = ["upright", "leaning", "stacked", "racked"];
 
 let layout = null;
 try {
@@ -209,7 +218,8 @@ function saveLayout() {
 }
 
 // Make the layout match what you own: forget records you no longer have, drop empty piles,
-// and put records that aren't anywhere yet (new ones) at the end of the first shelf.
+// and put records that aren't anywhere yet (new ones) at the end of the first shelf (or, if
+// that's full, the first one below with room).
 function tidyLayout() {
     if (!layout || !Array.isArray(layout.shelves) || layout.shelves.length === 0) {
         layout = { shelves: [{ piles: [] }] };
@@ -234,9 +244,15 @@ function tidyLayout() {
         return !placed.has(key);
     });
     if (newOnes.length) {
-        const first = layout.shelves[0];
+        // The top shelf, unless it's full and a shelf below has room (shelf3d.js decides;
+        // it isn't loaded yet on the very first draw, so then it's the top one)
+        const row = window.shelfForNew ? shelfForNew({ style: "upright", records: newOnes }) : 0;
+        const first = layout.shelves[row];
+        // Join the last pile only if it's an upright one that was never moved (so it's at the
+        // end already). Otherwise they start a pile of their own, which shelf3d.js puts in
+        // the first open space from the left.
         let pile = first.piles[first.piles.length - 1];
-        if (!pile || pile.style !== "upright") {
+        if (!pile || pile.style !== "upright" || typeof pile.x === "number") {
             pile = { style: "upright", records: [] };
             first.piles.push(pile);
         }
@@ -421,10 +437,12 @@ function glideWidth(now) {
     if (!done) widthFrame = requestAnimationFrame(glideWidth);
 }
 
-// Go back to shelves just long enough for what's on them
+// Shrink (or grow) the shelves to just past the rightmost thing on them, leaving the same
+// space after it as there is before the first one. It stays that width (layout.width), since
+// going back to automatic would bring back the BASE_LENGTH minimum.
 function fitWidth() {
     const size = window.shelfSize;
-    if (size) setWidthGoal(size.needed, true);
+    if (size) setWidthGoal(size.tight(), false);
 }
 
 // Show how long the shelves are, and turn off what can't be done
@@ -438,7 +456,8 @@ function showWidth() {
     if (Number(widthSlider.max) < top) widthSlider.max = top;
     // Leave the knob alone while you're sliding it
     if (document.activeElement !== widthSlider || widthGoal === null) widthSlider.value = Math.round(shown);
-    autoWidthButton.disabled = typeof layout.width !== "number" && widthGoal === null;
+    // Nothing to do when it already fits
+    autoWidthButton.disabled = widthGoal === null && Math.abs(size.length - Math.max(MIN_WIDTH, size.tight())) < 0.5;
 }
 
 // ---------- The frame: what the shelves are built from ----------
@@ -568,10 +587,17 @@ function removeShelf() {
     showPicked();
 }
 
-// Take the picked records out of wherever they are, and make them into a new pile at the
-// end of the chosen shelf, in the order you picked them
+// Give the picked records a pile style. If they're whole piles, those piles just change style
+// where they are (shelf3d.js). Otherwise they come out of wherever they are and make a new pile,
+// in the order you picked them, on the shelf the first one was on.
 function makePile(style) {
     if (picked.length === 0) return;
+    if (window.picksWholePiles && picksWholePiles()) {
+        restylePicked(style); // shelf3d.js
+        return;
+    }
+    const from = window.shelfOfPicked ? shelfOfPicked() : null;
+    const row = from === null ? targetShelf : from;
     const keys = picked.map(function (i) {
         return recordKey(owned[i]);
     });
@@ -582,7 +608,7 @@ function makePile(style) {
             });
         }
     }
-    layout.shelves[targetShelf].piles.push({ style: style, records: keys });
+    layout.shelves[row].piles.push({ style: style, records: keys });
     picked = [];
     renderShelf([]); // tidies away the piles that are now empty, and saves
     showPicked();
@@ -616,6 +642,7 @@ function thingName(thing) {
     if (thing.kind === "pile") return "Magazine pile, " + MAGAZINES[thing.cover].title + " on top";
     if (kindOf(thing).models) return kindOf(thing).models[thing.variant || 0].title;
     if (thing.kind === "polaroid") return thing.caption ? "Polaroid: " + thing.caption : "A Polaroid";
+    if (thing.kind === "label") return thing.label ? "Divider: " + thing.label : "A blank divider";
     return "The " + kindOf(thing).label;
 }
 
@@ -679,7 +706,17 @@ function addThing(kind) {
         const thing = { kind: kind.kind, shelf: targetShelf };
         if (kind.models) thing.variant = 0; // one with several models starts with the first
         else if (kind.kind === "magazine" || kind.kind === "pile") thing.cover = 0; // the first cover
+        else if (kind.kind === "label") thing.label = "";
         layout.things.push(thing);
+        // A divider with CDs picked goes just before the first of them (shelf3d.js makes room)
+        if (kind.kind === "label" && picked.length && window.slotDividerBeforePicked) {
+            slotDividerBeforePicked(thing);
+            pickedThings = [layout.things.length - 1];
+            picked = [];
+            showPicked();
+            labelInput.focus();
+            return;
+        }
         // Pick the new one, so you can choose its cover straight away
         pickedThings = [layout.things.length - 1];
         picked = [];
@@ -893,6 +930,27 @@ photoCaptionInput.addEventListener("input", function () {
     showPicked();
 });
 
+// ---------- Dividers: a label for each section ----------
+
+const labelPickerEl = document.getElementById("label-picker");
+const labelInput = document.getElementById("label-text");
+
+function pickedLabels() {
+    return pickedThings.map(function (t) {
+        return layout.things[t];
+    }).filter(function (thing) {
+        return thing && thing.kind === "label";
+    });
+}
+
+// The label is printed on the divider as you type
+labelInput.addEventListener("input", function () {
+    for (const thing of pickedLabels()) thing.label = labelInput.value.trim();
+    saveLayout();
+    renderShelf([]);
+    showPicked();
+});
+
 // Mark the picked buttons, and count them on the Remove button.
 // (The 3D shelf slides picked cases forward by itself, from `picked`.)
 function showPicked() {
@@ -936,7 +994,13 @@ function showPicked() {
     photoPickerEl.hidden = !polaroid;
     if (polaroid && document.activeElement !== photoCaptionInput) photoCaptionInput.value = polaroid.caption || "";
     if (!polaroid) photoStatusEl.textContent = "";
+
+    // A divider picked: write its label
+    const label = pickedLabels()[0];
+    labelPickerEl.hidden = !label;
+    if (label && document.activeElement !== labelInput) labelInput.value = label.label || "";
     for (const button of pileButtons) button.disabled = picked.length === 0;
+    mergeRacksButton.hidden = !(window.racksPicked && racksPicked() >= 2);
 }
 
 function removePicked() {
@@ -986,7 +1050,7 @@ document.addEventListener("keydown", function (event) {
 // Keys, while you're at home and not typing:
 //   V                   turns editing on and off
 //   G                   (editing) switches between picking single CDs and whole piles
-//   R                   (editing) turns the picked CDs' piles stacked → leaning → upright
+//   R                   (editing) turns the picked CDs' piles stacked → leaning → upright → racked
 //   S                   (editing) splits the picked CDs off into a pile of their own
 //   T / Delete / Backspace  (editing) removes what's picked
 //   `                   turns shadows on and off
@@ -1037,6 +1101,9 @@ for (const button of pileButtons) {
         makePile(button.dataset.pile);
     });
 }
+mergeRacksButton.addEventListener("click", function () {
+    mergeRacks(); // shelf3d.js
+});
 
 // ---------- Sharing ----------
 //

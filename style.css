@@ -1265,6 +1265,14 @@ body.books-open .dig.records {
     background: #efebe3;
 }
 
+.home-info .shelf-delete:hover {
+    color: #a3352b;
+}
+
+.home-info .shelf-delete[hidden] {
+    display: none;
+}
+
 .shelf-rename .icon {
     width: 16px;
     height: 16px;

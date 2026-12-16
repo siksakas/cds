@@ -169,7 +169,7 @@
           <p class="home-hint edit-hint">
             Click to pick, shift-click to add more (or a run in one pile), double-click for a
             whole pile, or ⌘/Ctrl-drag across an empty spot to box-pick. Drag to move along a shelf or
-            onto another one. R restyles the picked piles, S splits the picked CDs off into their
+            onto another one. R restyles the picked piles (upright, in a rack, stacked, leaning), S splits the picked CDs off into their
             own pile, T or Delete removes what's picked. Drag an empty spot to turn the view,
             shift-drag or right-drag to slide it.
           </p>
@@ -233,11 +233,18 @@
             <input type="text" class="shelf-name-input" id="photo-caption" maxlength="28" placeholder="Written under the photo" autocomplete="off" />
             <p class="cover-status" id="photo-status" aria-live="polite"></p>
           </div>
-          <p class="edit-label">Make a pile of the picked CDs</p>
+          <!-- Shows while a divider is picked: its label, printed up the board as you type -->
+          <div id="label-picker" hidden>
+            <p class="edit-label"><label for="label-text">Divider label</label></p>
+            <input type="text" class="shelf-name-input" id="label-text" maxlength="32" placeholder="Indie rock, Jazz, A–F…" autocomplete="off" />
+          </div>
+          <p class="edit-label">Pile style for the picked CDs</p>
           <div class="home-actions">
             <button type="button" class="ghost" data-pile="upright" disabled>Upright</button>
             <button type="button" class="ghost" data-pile="leaning" disabled>Leaning</button>
             <button type="button" class="ghost" data-pile="stacked" disabled>Stacked</button>
+            <button type="button" class="ghost" data-pile="racked" disabled>In a rack</button>
+            <button type="button" class="ghost" id="merge-racks" hidden>Merge racks</button>
           </div>
           <p class="edit-label">Share</p>
           <!-- Save the whole shelf to a file, or load someone else's (shelf.js) -->

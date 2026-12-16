@@ -82,3 +82,31 @@ https://freesound.org/people/Breviceps/sounds/447909/
 CC0-1.0: http://creativecommons.org/publicdomain/zero/1.0/
 Edits: None recorded; update if edited.
 ~~~
+
+~~~text
+fs-682736.mp3 — Metal Pipe Drop 2 by gamer500
+https://freesound.org/people/gamer500/sounds/682736/
+CC0-1.0: http://creativecommons.org/publicdomain/zero/1.0/
+Edits: None recorded; update if edited.
+~~~
+
+~~~text
+fs-680841.mp3 — Metal pipe drop by gamer500
+https://freesound.org/people/gamer500/sounds/680841/
+CC0-1.0: http://creativecommons.org/publicdomain/zero/1.0/
+Edits: None recorded; update if edited.
+~~~
+
+~~~text
+fs-577455.mp3 — Wood Fall 2.wav by Manim8
+https://freesound.org/people/Manim8/sounds/577455/
+CC0-1.0: http://creativecommons.org/publicdomain/zero/1.0/
+Edits: None recorded; update if edited.
+~~~
+
+~~~text
+fs-723568.mp3 — wood drop by CosmoX45
+https://freesound.org/people/CosmoX45/sounds/723568/
+CC0-1.0: http://creativecommons.org/publicdomain/zero/1.0/
+Edits: None recorded; update if edited.
+~~~

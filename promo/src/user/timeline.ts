@@ -20,7 +20,6 @@ export const beatF = (n: number) => Math.round((BEAT0_S + n * (60 / BPM) - BGM_O
 // The window the recording plays in: a 1680x1050 browser window (captured at 2x)
 export const PAGE_W = 1680;
 export const PAGE_H = 1050;
-export const SRC_SCALE = 2;
 
 const PAN_FROM = beatF(DROP_BEAT - 14);
 const VARS_FROM = beatF(DROP_BEAT);

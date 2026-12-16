@@ -30,7 +30,7 @@ function patchShelf3d(src) {
     src += `
 window.__cap = {
     THREE, scene, camera, controls, renderer, sun, world, canvas, models,
-    get cases() { return cases; }, get things() { return things; }, get frameBox() { return frameBox; },
+    get cases() { return cases; }, get things() { return things; }, get piles() { return piles; }, get frameBox() { return frameBox; },
     get shelfLength() { return shelfLength; },
     setHover(i) { hovered = i == null ? null : cases[i]; },
     setHoverThing(i) { hoveredThing = i == null ? null : things[i]; },
@@ -66,7 +66,8 @@ await page.addInitScript({ path: path.join(here, "harness.js") });
 await page.goto(ORIGIN + "/index.html");
 await page.waitForFunction(() => window.__cap && window.drawShelf3d, null, { timeout: 60000 });
 const albums = JSON.parse(fs.readFileSync(path.join(CACHE, "albums.json"), "utf8"));
-await page.addScriptTag({ path: path.join(here, "takes.js") });
+// TAKES=takes-build.js picks another file of takes (default: the captioned promo's takes.js)
+await page.addScriptTag({ path: path.join(here, process.env.TAKES || "takes.js") });
 await page.evaluate((a) => { window.__albums = a; }, albums);
 
 // Let models, covers, the room light and fonts load (the clock is stopped meanwhile)
@@ -91,6 +92,13 @@ await page.evaluate((name) => window.TAKES[name].setup(), takeName);
 await settle(4000);
 await page.evaluate((name) => window.TAKES[name].ready && window.TAKES[name].ready(), takeName);
 await settle(1500);
+
+// PROBE=1: print what the take's probe() returns (for looking at the scene) and stop
+if (process.env.PROBE) {
+    console.log(JSON.stringify(await page.evaluate((name) => window.TAKES[name].probe(), takeName), null, 1));
+    await browser.close();
+    process.exit(0);
+}
 
 const dir = path.join(OUT, takeName);
 fs.mkdirSync(dir, { recursive: true });
