@@ -5,7 +5,8 @@ a browser directly, so `searchGames()` in `api.js` asks this Cloudflare Worker i
 
 ## Set up (once)
 
-1. Make a Twitch app at https://dev.twitch.tv/console/apps (OAuth redirect: `http://localhost`,
+1. Make a Twitch app at https://dev.twitch.tv/console/apps (OAuth redirect: `https://siksakas.github.io/cds/`,
+   unused but required, and it must be https;
    category: Website Integration, client type: Confidential). Copy its Client ID and make a Client Secret.
 2. From this folder, sign in to Cloudflare and add the two secrets:
 

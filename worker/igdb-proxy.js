@@ -30,14 +30,16 @@ async function getToken(env) {
     return token;
 }
 
-// The IGDB query: games matching the search, with a cover, main games and remakes only
+// The IGDB query: games matching the search, with a cover, main games and remakes only.
+// It asks for 50, so popular games can be sorted to the front (see below) and the best 24 kept.
 function igdbQuery(term) {
     const safe = term.replace(/["\\]/g, "").slice(0, 100);
     return 'search "' + safe + '";'
         + " fields name, first_release_date, cover.image_id, genres.name, platforms.abbreviation,"
-        + " involved_companies.developer, involved_companies.company.name;"
-        + " where cover != null & game_type = (0, 8, 9, 10);" // main game, remake, remaster, expanded game
-        + " limit 24;";
+        + " involved_companies.developer, involved_companies.company.name, total_rating_count;"
+        // Main games, remakes, remasters and expanded games, but not special editions of them
+        + " where cover != null & game_type = (0, 8, 9, 10) & version_parent = null;"
+        + " limit 50;";
 }
 
 // One IGDB game -> { id, title, studio, year, genre, platforms, cover }
@@ -56,11 +58,15 @@ function shapeGame(game) {
     };
 }
 
+// The site on your own computer, on any port (Live Server's 5500, python's 5173...)
+const LOCAL_SITE = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+
 function corsHeaders(request, env) {
     const origin = request.headers.get("Origin") || "";
     const allowed = (env.ALLOWED_ORIGINS || "").split(",").map(function (o) { return o.trim(); });
+    const ok = allowed.includes(origin) || LOCAL_SITE.test(origin);
     return {
-        "Access-Control-Allow-Origin": allowed.includes(origin) ? origin : allowed[0] || "",
+        "Access-Control-Allow-Origin": ok ? origin : allowed[0] || "",
         "Access-Control-Allow-Methods": "GET, OPTIONS",
         "Vary": "Origin",
     };
@@ -101,7 +107,14 @@ export default {
             if (response.status === 401) token = null; // token was revoked: get a new one next time
             if (!response.ok) return reply({ error: "IGDB answered with " + response.status }, 502, cors);
 
-            const games = (await response.json()).map(shapeGame);
+            // IGDB's own order puts fan games and odd ports near the top. Games lots of people
+            // have rated are the ones you'd look for, so they go first (sort keeps IGDB's
+            // order among equals, so unrated games stay in search order at the end).
+            const found = await response.json();
+            found.sort(function (a, b) {
+                return (b.total_rating_count || 0) - (a.total_rating_count || 0);
+            });
+            const games = found.slice(0, 24).map(shapeGame);
             ctx.waitUntil(cache.put(cacheKey, new Response(JSON.stringify(games), {
                 headers: { "Cache-Control": "max-age=86400" },
             })));

@@ -69,11 +69,13 @@ function shelfItems() {
 //   bought: (optional) true if it comes from a store, so it gets no "Add" button
 // "magazine" and "pile" have no model: shelf3d.js makes them from the MAGAZINES covers.
 // "book" has none either: shelf3d.js makes it from the book's cover (thing.book, from book.js).
+// Nor does "game": shelf3d.js makes a game case from its box art (thing.game, from games.js).
 const THINGS = [
     { kind: "book", label: "book", size: 3, bought: true },
+    { kind: "game", label: "game", size: 1.26, bought: true },
     { kind: "discman", label: "discman", model: "models/discman.glb", size: 22, one: true },
     // Turned so the controller ports face you: the model is made with them facing left
-    { kind: "console", label: "game console", model: "models/snes.glb", size: 24, turn: Math.PI / 2, one: true },
+    { kind: "console", label: "game console", model: "models/snes.glb", size: 19, turn: Math.PI / 2, one: true },
     { kind: "magazine", label: "magazine", size: 17.5 },
     { kind: "pile", label: "magazine pile", size: 23.5 },
     {
@@ -131,6 +133,27 @@ function shelfBooks() {
     }).map(function (thing) {
         return thing.book;
     });
+}
+
+// The games on your shelf (bought in the game store, games.js)
+function shelfGames() {
+    if (!layout || !Array.isArray(layout.things)) return [];
+    return layout.things.filter(function (thing) {
+        return thing.kind === "game";
+    }).map(function (thing) {
+        return thing.game;
+    });
+}
+
+// Put games you've bought on the shelf, the same way as books
+function shelveGames(games) {
+    tidyLayout();
+    for (const game of games) {
+        const thing = { kind: "game", shelf: 0, game: game };
+        if (window.shelfForNewThing) thing.shelf = shelfForNewThing(thing);
+        layout.things.push(thing);
+    }
+    saveLayout();
 }
 
 // Put books you've bought on the first shelf, after the CDs (or, if that's full, the first one
@@ -265,6 +288,7 @@ function tidyLayout() {
     if (!Array.isArray(layout.things)) layout.things = [];
     layout.things = layout.things.filter(function (thing) {
         if (thing.kind === "book" && !thing.book) return false;
+        if (thing.kind === "game" && !thing.game) return false;
         if (thing.cover !== undefined && !MAGAZINES[thing.cover]) thing.cover = 0; // a cover that's gone
         return kindOf(thing) && thing.shelf < layout.shelves.length;
     });
@@ -361,12 +385,14 @@ function renderShelf(justBought) {
     // A button for each kind of thing, in the edit panel: "Put discman here", "Add magazine"...
     thingButtonsEl.innerHTML = "";
     for (const kind of THINGS) {
-        if (kind.bought) continue; // books come from the book store
+        if (kind.bought) continue; // books and games come from their stores
         const button = document.createElement("button");
         button.type = "button";
         button.classList.add("ghost");
         button.dataset.kind = kind.kind;
-        button.textContent = kind.one ? "Put " + kind.label + " here" : "Add " + kind.label;
+        // Short on the button ("+ Discman"), in full for screen readers ("Put discman here")
+        button.textContent = "+ " + kind.label.charAt(0).toUpperCase() + kind.label.slice(1);
+        button.setAttribute("aria-label", kind.one ? "Put " + kind.label + " here" : "Add " + kind.label);
         button.addEventListener("click", function () {
             addThing(kind);
         });
@@ -640,6 +666,7 @@ function setPicked(records, thingList) {
 // What to call a thing on the shelf, for the hidden buttons and the cover picker
 function thingName(thing) {
     if (thing.kind === "book") return thing.book.title + " by " + thing.book.author;
+    if (thing.kind === "game") return thing.game.title + " (" + gameLine(thing.game) + ")";
     if (thing.kind === "magazine") return MAGAZINES[thing.cover].title;
     if (thing.kind === "pile") return "Magazine pile, " + MAGAZINES[thing.cover].title + " on top";
     if (kindOf(thing).models) return kindOf(thing).models[thing.variant || 0].title;

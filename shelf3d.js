@@ -562,6 +562,194 @@ function makeBook(book) {
     return group;
 }
 
+// ---------- Building a game case ----------
+
+// A DVD-style game case: a block of coloured plastic (red for Switch, blue for PlayStation...,
+// see GAME_PLATFORMS in games.js) with the printed sleeve showing through its clear front,
+// spine and back. Real cases are 19 x 13.5 x 1.4 cm; they're drawn at GAME_SCALE (90%) so they
+// don't tower over the CDs. Like a CD case, it stands with its spine facing you (+z) and its
+// front cover facing right (+x).
+const GAME_SCALE = 0.9;
+const GAME_W = GAME_SCALE * 1.4;  // thickness (the spine's width)
+const GAME_H = GAME_SCALE * 19;   // height
+const GAME_D = GAME_SCALE * 13.5; // depth, from spine to back
+const GAME_RIM = 0.15; // the bare plastic showing round the sleeve
+
+// Each game's box art, loaded once. IGDB lets its pictures be painted in 3D straight away.
+// Resolves to an Image, or null if there's none.
+const gameCovers = {};
+function loadGameCover(game) {
+    if (!gameCovers[game.id]) {
+        gameCovers[game.id] = new Promise(function (resolve) {
+            if (!game.cover) return resolve(null);
+            const img = new Image();
+            img.crossOrigin = "anonymous";
+            img.onload = function () {
+                resolve(img);
+            };
+            img.onerror = function () {
+                resolve(null);
+            };
+            img.src = game.cover;
+        });
+    }
+    return gameCovers[game.id];
+}
+
+// Is a plastic colour light (the white Wii case), so writing on it should be dark?
+function isLight(colour) {
+    const c = new THREE.Color(colour);
+    return c.r * 0.3 + c.g * 0.59 + c.b * 0.11 > 0.6;
+}
+
+// The printed sleeve, glossy from the clear plastic over it. Like a book's surfaces, `draw`
+// paints it first with no cover, then again once the box art has loaded.
+const gameLooks = {};
+function gameSurface(game, width, height, draw) {
+    const c = document.createElement("canvas");
+    c.width = width;
+    c.height = height;
+    const ctx = c.getContext("2d");
+    const picture = new THREE.CanvasTexture(c);
+    picture.colorSpace = THREE.SRGBColorSpace;
+    picture.anisotropy = 4;
+    function paint(cover) {
+        draw(ctx, cover);
+        picture.needsUpdate = true;
+    }
+    paint(null);
+    loadGameCover(game).then(function (cover) {
+        if (cover) paint(cover);
+    });
+    return new THREE.MeshPhysicalMaterial({
+        map: picture, color: 0xd4d4d6, roughness: 0.55, clearcoat: 1, clearcoatRoughness: 0.12,
+    });
+}
+
+// The average colour of the box art, darkened: the back and spine are printed in it
+function coverShade(cover, dark) {
+    const tiny = document.createElement("canvas");
+    tiny.width = tiny.height = 1;
+    const t = tiny.getContext("2d");
+    t.drawImage(cover, 0, 0, 1, 1);
+    const px = t.getImageData(0, 0, 1, 1).data;
+    return "rgb(" + px[0] * dark + ", " + px[1] * dark + ", " + px[2] * dark + ")";
+}
+
+// The front: the box art, or the title on the plastic's colour until it loads
+function gameFrontMaterial(game, platform) {
+    return gameSurface(game, 528, 748, function (ctx, cover) {
+        const w = ctx.canvas.width, h = ctx.canvas.height;
+        if (cover) {
+            ctx.drawImage(cover, 0, 0, w, h);
+            return;
+        }
+        ctx.fillStyle = "#26262b";
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+        ctx.textAlign = "center";
+        ctx.font = "bold 40px " + FONT;
+        ctx.fillText(fit(ctx, game.title, w - 80), w / 2, h / 2);
+    });
+}
+
+// The spine: a band in the console's colour with its name at the top, then the title down
+// the rest, on a strip of the box art
+function gameSpineMaterial(game, platform) {
+    return gameSurface(game, 96, 1300, function (ctx, cover) {
+        const w = ctx.canvas.width, h = ctx.canvas.height;
+        const band = 190;
+        ctx.fillStyle = cover ? coverShade(cover, 0.5) : "#26262b";
+        ctx.fillRect(0, 0, w, h);
+        if (cover) {
+            const strip = cover.width * 0.06;
+            ctx.drawImage(cover, 0, 0, strip, cover.height, 0, band, w, h - band);
+            ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+            ctx.fillRect(0, band, w, h - band);
+        }
+        ctx.fillStyle = platform.colour;
+        ctx.fillRect(0, 0, w, band);
+
+        ctx.save();
+        ctx.translate(w / 2, 0);
+        ctx.rotate(Math.PI / 2);
+        ctx.textBaseline = "middle";
+        // The console's name, in the band
+        ctx.fillStyle = isLight(platform.colour) ? "#222" : "#fff";
+        ctx.font = "bold 34px " + FONT;
+        ctx.fillText(fit(ctx, platform.spine || platform.name, band - 40), 20, 0);
+        // The title, down the rest
+        ctx.fillStyle = "#fff";
+        ctx.font = "bold 46px " + FONT;
+        ctx.fillText(fit(ctx, game.title, h - band - 80), band + 40, 0);
+        ctx.restore();
+    });
+}
+
+// The back: the box art faded into its own colour, with the title, studio and year
+function gameBackMaterial(game, platform) {
+    return gameSurface(game, 528, 748, function (ctx, cover) {
+        const w = ctx.canvas.width, h = ctx.canvas.height;
+        ctx.fillStyle = cover ? coverShade(cover, 0.4) : "#26262b";
+        ctx.fillRect(0, 0, w, h);
+        if (cover) {
+            // A screenshot-sized picture of the cover, like the shots on a real back
+            ctx.globalAlpha = 0.55;
+            ctx.drawImage(cover, 0, cover.height * 0.25, cover.width, cover.height * 0.4, 50, 230, w - 100, 260);
+            ctx.globalAlpha = 1;
+        }
+        ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        ctx.font = "bold 36px " + FONT;
+        ctx.fillText(fit(ctx, game.title, w - 80), w / 2, 90);
+        ctx.font = "24px " + FONT;
+        ctx.fillText(fit(ctx, [game.studio, game.year].filter(Boolean).join(", "), w - 80), w / 2, 145);
+        ctx.fillStyle = platform.colour;
+        ctx.fillRect(0, h - 70, w, 70);
+        ctx.fillStyle = isLight(platform.colour) ? "#222" : "#fff";
+        ctx.font = "bold 26px " + FONT;
+        ctx.fillText(platform.name, w / 2, h - 52);
+    });
+}
+
+function makeGameCase(game) {
+    const platform = gamePlatform(game); // games.js
+    const key = game.id + "|" + platform.name;
+    if (!gameLooks[key]) {
+        gameLooks[key] = {
+            plastic: new THREE.MeshStandardMaterial({ color: platform.colour, roughness: 0.45 }),
+            front: gameFrontMaterial(game, platform),
+            spine: gameSpineMaterial(game, platform),
+            back: gameBackMaterial(game, platform),
+        };
+    }
+    const looks = gameLooks[key];
+    const group = new THREE.Group();
+    const middle = GAME_H / 2;
+
+    const body = new THREE.Mesh(new THREE.BoxGeometry(GAME_W, GAME_H, GAME_D), looks.plastic);
+    body.position.y = middle;
+
+    const front = new THREE.Mesh(new THREE.PlaneGeometry(GAME_D - GAME_RIM * 2, GAME_H - GAME_RIM * 2), looks.front);
+    front.rotation.y = Math.PI / 2; // face right
+    front.position.set(GAME_W / 2 + 0.01, middle, 0);
+
+    const back = new THREE.Mesh(new THREE.PlaneGeometry(GAME_D - GAME_RIM * 2, GAME_H - GAME_RIM * 2), looks.back);
+    back.rotation.y = -Math.PI / 2; // face left
+    back.position.set(-GAME_W / 2 - 0.01, middle, 0);
+
+    const spine = new THREE.Mesh(new THREE.PlaneGeometry(GAME_W - GAME_RIM, GAME_H - GAME_RIM * 2), looks.spine);
+    spine.position.set(0, middle, GAME_D / 2 + 0.01);
+
+    body.castShadow = true;
+    body.receiveShadow = true;
+    group.add(body, front, back, spine);
+    group.userData.width = GAME_W;
+    group.userData.depth = GAME_D;
+    return group;
+}
+
 // ---------- Things you can put on a shelf (THINGS in shelf.js) ----------
 
 // The models load in the background. Until one is ready, the shelf is drawn without it;
@@ -1565,6 +1753,11 @@ function drawShelf3d(items, justBought) {
             z = backZ + book.userData.depth / 2;
             holder.add(book);
             if (row === 0) tallest = Math.max(tallest, bookSize(thing.book).h);
+        } else if (thing.kind === "game") {
+            // Standing spine out too, against the lip
+            holder.add(makeGameCase(thing.game));
+            z = backZ + GAME_D / 2;
+            if (row === 0) tallest = Math.max(tallest, GAME_H);
         } else if (thing.kind === "polaroid") {
             holder.add(makePolaroid(thing.photo, thing.caption));
             z = 0;

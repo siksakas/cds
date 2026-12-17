@@ -3,5 +3,6 @@ main = "igdb-proxy.js"
 compatibility_date = "2026-12-01"
 
 [vars]
-# Sites allowed to use this Worker (the first is the main one)
-ALLOWED_ORIGINS = "https://siksakas.github.io,https://cdshelf-fc356.web.app,https://cdshelf-fc356.firebaseapp.com,http://localhost:5173,http://127.0.0.1:5173"
+# Sites allowed to use this Worker (the first is the main one). localhost and 127.0.0.1
+# on any port are always allowed too (igdb-proxy.js)
+ALLOWED_ORIGINS = "https://siksakas.github.io,https://cdshelf-fc356.web.app,https://cdshelf-fc356.firebaseapp.com"
