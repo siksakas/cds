@@ -1,2 +1,4 @@
 .DS_Store
 firebase-debug.log
+.dev.vars
+.wrangler/

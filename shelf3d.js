@@ -11,6 +11,7 @@
 // "Discman D150" model by mittelwerk (https://sketchfab.com/3d-models/discman-d150-6914d1e81eeb4377b61af0e5321ede5b), CC-BY-4.0.
 // "Digital Camera" model by xxseany (https://sketchfab.com/3d-models/digital-camera-1fc28e2367594229a9f1f2e586a8cff3), CC-BY-4.0.
 // "Werlisa PX2310" model by eyesCloud3D (https://sketchfab.com/3d-models/werlisa-px2310-f57eb07d05c4435393a2039c882e6f31), CC-BY-4.0.
+// "Super Nintendo Game Console" model by Laser Design (https://sketchfab.com/3d-models/super-nintendo-game-console-1a6e9379d2de450c84523846668ef082), CC-BY-NC-4.0.
 
 import * as THREE from "three";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";

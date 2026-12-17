@@ -10,7 +10,8 @@
       "**/.*",
       "**/*.log",
       "**/node_modules/**",
-      "promo/**"
+      "promo/**",
+      "worker/**"
     ],
     "headers": [
       {

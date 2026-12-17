@@ -78,6 +78,26 @@ async function searchAlbums(term) {
     });
 }
 
+// ---------- Video games (IGDB) ----------
+// IGDB needs a Twitch login and won't answer a browser, so we ask our own
+// Cloudflare Worker (worker/igdb-proxy.js), which asks IGDB for us.
+// Put your Worker's address here after `npx wrangler deploy` (see worker/README.md).
+const GAMES_PROXY = "https://cds-igdb.YOUR-SUBDOMAIN.workers.dev";
+
+// Search IGDB for games. Returns up to 24 games:
+// { id, title, studio, year, genre, platforms, cover }
+// `cover` is a 528x748 box-art picture that can be painted in 3D straight away.
+async function searchGames(term) {
+    const response = await fetch(GAMES_PROXY + "/?q=" + encodeURIComponent(term));
+    if (!response.ok) {
+        throw new Error("Game search answered with " + response.status);
+    }
+    const games = await response.json();
+    return games.map(function (game) {
+        return Object.assign({ kind: "game" }, game);
+    });
+}
+
 // hardcoded cd arr
 const cds = [
     {

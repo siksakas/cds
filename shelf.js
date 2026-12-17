@@ -72,6 +72,8 @@ function shelfItems() {
 const THINGS = [
     { kind: "book", label: "book", size: 3, bought: true },
     { kind: "discman", label: "discman", model: "models/discman.glb", size: 22, one: true },
+    // Turned so the controller ports face you: the model is made with them facing left
+    { kind: "console", label: "game console", model: "models/snes.glb", size: 24, turn: Math.PI / 2, one: true },
     { kind: "magazine", label: "magazine", size: 17.5 },
     { kind: "pile", label: "magazine pile", size: 23.5 },
     {
