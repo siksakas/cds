@@ -1534,6 +1534,128 @@ function fitsBetweenDividers(row, length) {
     return x - PILE_GAP <= lastX;
 }
 
+// ---------- Sliding glass doors ----------
+// A shelf can have a door of reeded (ribbed) glass: shelf.door in the layout is "left" or
+// "right", the half of the shelf it covers. It runs in a thin track along the front edge, and
+// clicking it slides it across to the other half. What's behind it shows through blurred and
+// rippled by the ribs. While you're editing it goes faint and lets clicks through, so what's
+// behind it can still be picked.
+
+const DOOR_THICK = 0.5;   // how thick the glass is
+const DOOR_TRACK = 0.45;  // how tall the track is, top and bottom
+const DOOR_RIB = 0.8;     // cm from one rib to the next
+const DOOR_EASE = 0.1;    // how much of the way it slides each frame
+// How far the shelf above reaches down, for each kind of frame, so the door stops under it
+const DOOR_HEADROOM = { wall: SHELF_H, cubby: 1.8, mesh: 1.8, rack: 4.4 };
+
+// How far forward the door runs. Usually just inside the shelf's front edge; on a bookcase,
+// on the front of the frame instead, so it slides past the dividers rather than through them.
+function doorZ() {
+    if (frameType() === "cubby") return SHELF_D / 2 + DOOR_THICK / 2 + 0.35;
+    return SHELF_D / 2 - 0.4 - DOOR_THICK / 2;
+}
+
+// The ribs, as a normal map: each rib is a little half-cylinder, so its surface turns from
+// facing left, to facing you, to facing right, then the next rib starts
+function ribNormals() {
+    const c = document.createElement("canvas");
+    c.width = 64;
+    c.height = 4;
+    const ctx = c.getContext("2d");
+    const img = ctx.createImageData(c.width, c.height);
+    for (let x = 0; x < c.width; x++) {
+        const a = ((x + 0.5) / c.width - 0.5) * Math.PI;
+        for (let y = 0; y < c.height; y++) {
+            const i = (y * c.width + x) * 4;
+            img.data[i] = (Math.sin(a) * 0.5 + 0.5) * 255;
+            img.data[i + 1] = 128;
+            img.data[i + 2] = (Math.cos(a) * 0.5 + 0.5) * 255;
+            img.data[i + 3] = 255;
+        }
+    }
+    ctx.putImageData(img, 0, 0);
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    return t;
+}
+
+// Real glass: light passes through it (transmission), blurred a little (roughness) and bent
+// by the ribs (the normal map)
+const reededGlass = new THREE.MeshPhysicalMaterial({
+    color: 0xf3f6f5,
+    transmission: 1,
+    roughness: 0.2,
+    thickness: 0.8,
+    ior: 1.5,
+    normalMap: ribNormals(),
+    normalScale: new THREE.Vector2(1.4, 1.4),
+    clearcoat: 0.6,
+    clearcoatRoughness: 0.1,
+});
+// While editing: barely there, and see-through to clicks (isClear skips transparent things)
+const faintGlass = new THREE.MeshStandardMaterial({
+    color: 0xdfe6e4, roughness: 0.1, transparent: true, opacity: 0.18, depthWrite: false,
+});
+const doorMetal = new THREE.MeshStandardMaterial({ color: 0xb4b7ba, metalness: 0.8, roughness: 0.35 });
+
+let doors = []; // each door drawn: its shelf, its sliding panel, and where it is and is going
+
+function doorSize(length) {
+    const headroom = DOOR_HEADROOM[frameType()] || SHELF_H;
+    return { w: length / 2, h: ROW_GAP - headroom - DOOR_TRACK * 2 - 0.3 };
+}
+
+// Where the middle of the door is when it covers that half of the shelf
+function doorX(side, length) {
+    const w = doorSize(length).w;
+    return side === "left" ? -length / 2 + w / 2 : length / 2 - w / 2;
+}
+
+// The tracks along the shelf's front and the glass panel in them, for shelf `row`
+function makeDoor(row, length) {
+    const size = doorSize(length);
+    const DOOR_Z = doorZ();
+    const group = new THREE.Group();
+    group.position.y = -row * ROW_GAP;
+
+    // A track below and above, the length of the shelf. Clicks go through them.
+    for (const y of [DOOR_TRACK / 2, DOOR_TRACK * 1.5 + size.h]) {
+        const track = new THREE.Mesh(new THREE.BoxGeometry(length, DOOR_TRACK, DOOR_THICK + 0.5), doorMetal);
+        track.position.set(0, y, DOOR_Z);
+        track.castShadow = true;
+        track.raycast = function () {};
+        group.add(track);
+    }
+
+    // The panel: the glass, with a thin metal edge down each side to hold it by
+    const panel = new THREE.Group();
+    panel.userData.door = row; // so a click on it knows which door
+    reededGlass.normalMap.repeat.set(size.w / DOOR_RIB, 1);
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(size.w, size.h, DOOR_THICK), reededGlass);
+    glass.position.set(0, DOOR_TRACK + size.h / 2, DOOR_Z);
+    panel.add(glass);
+    for (const s of [-1, 1]) {
+        const edge = new THREE.Mesh(new THREE.BoxGeometry(0.35, size.h, DOOR_THICK + 0.1), doorMetal);
+        edge.position.set(s * (size.w / 2 - 0.175), DOOR_TRACK + size.h / 2, DOOR_Z);
+        edge.castShadow = true;
+        panel.add(edge);
+    }
+    group.add(panel);
+    return { group: group, panel: panel, glass: glass, height: DOOR_TRACK * 2 + size.h };
+}
+
+// Slide shelf `row`'s door across to the other half (a click on it does this), and remember it
+function slideDoor(row) {
+    const shelf = layout.shelves[row];
+    if (!shelf || !shelf.door) return;
+    shelf.door = shelf.door === "left" ? "right" : "left";
+    saveLayout(); // shelf.js
+    if (window.showPicked) showPicked(); // the edit menu's door buttons
+    for (const d of doors) {
+        if (d.row === row) d.goal = doorX(shelf.door, d.length);
+    }
+}
+
 let keepView = false; // set by drop(): the shelf may grow, but the camera stays where it is
 
 function drawShelf3d(items, justBought) {
@@ -1799,6 +1921,23 @@ function drawShelf3d(items, justBought) {
         things.push(entry);
     });
 
+    // Glass doors, on the shelves that have one. A door that was already there keeps
+    // where it is (it may be sliding), unless the shelf changed length.
+    const doorsBefore = doors;
+    doors = [];
+    layout.shelves.forEach(function (shelf, row) {
+        if (shelf.door !== "left" && shelf.door !== "right") return;
+        const door = makeDoor(row, length);
+        world.add(door.group);
+        const goal = doorX(shelf.door, length);
+        const old = doorsBefore.find(function (d) {
+            return d.row === row && d.length === length;
+        });
+        doors.push({ row: row, length: length, panel: door.panel, glass: door.glass, x: old ? old.x : goal, goal: goal });
+        door.panel.position.x = old ? old.x : goal;
+        if (row === 0) tallest = Math.max(tallest, door.height);
+    });
+
     // Only re-aim the camera when the shelves change size, so adding or removing
     // a case doesn't jump the view around
     if (length !== shelfLength || rows !== shelfRows || frameType() !== shelfFrame) {
@@ -1959,6 +2098,14 @@ renderer.setAnimationLoop(function () {
         t.group.position.z = t.restZ + t.pull;
     }
 
+    // Doors glide to the half they're going to, and go faint while editing
+    for (const d of doors) {
+        d.x += (d.goal - d.x) * (reduceMotion ? 1 : DOOR_EASE);
+        if (Math.abs(d.goal - d.x) < 0.01) d.x = d.goal;
+        d.panel.position.x = d.x;
+        d.glass.material = editing ? faintGlass : reededGlass;
+    }
+
     controls.update();
     renderer.render(scene, camera);
     frameHovered();
@@ -2001,6 +2148,7 @@ function ownerOf(object) {
             return null;
         }
         if (o.userData.shelf !== undefined) return { shelf: o.userData.shelf };
+        if (o.userData.door !== undefined) return { door: o.userData.door };
     }
     return null;
 }
@@ -2057,6 +2205,7 @@ function whatsAt(event) {
         if (isClear(hit)) continue;
         const owner = ownerOf(hit.object);
         if (!owner) continue;
+        if (owner.door !== undefined && editing) continue; // while editing, doors let clicks through
         if (owner.shelf !== undefined) {
             shelf = owner.shelf;
             break;
@@ -2128,6 +2277,7 @@ function describe(event, what) {
         }
         return showTip(event, name, "Click to pick · drag to move its pile");
     }
+    if (what && what.door !== undefined) return showTip(event, "Glass door", "Click to slide it across");
     if (what && what.thing && !editing) return showTip(event, thingName(what.thing.thing));
     if (what && what.thing && editing) {
         const n = picked.length + pickedThings.length;
@@ -2838,7 +2988,7 @@ canvas.addEventListener("pointermove", function (event) {
 
     if (editing && (hovered || hoveredThing)) canvas.style.cursor = "grab"; // press and drag to move it
     else if (editing) canvas.style.cursor = what && what.shelf !== undefined ? "pointer" : "crosshair";
-    else if (hovered) canvas.style.cursor = "pointer";
+    else if (hovered || (what && what.door !== undefined)) canvas.style.cursor = "pointer";
     else canvas.style.cursor = "grab";
 });
 
@@ -2862,6 +3012,10 @@ canvas.addEventListener("click", function (event) {
     const moved = Math.abs(event.clientX - pressedAt.x) + Math.abs(event.clientY - pressedAt.y);
     if (moved > 5) return;
     const what = whatsAt(event);
+    if (what && what.door !== undefined) {
+        slideDoor(what.door);
+        return;
+    }
     if (what && what.case) {
         const c = what.case;
         if (!editing) {

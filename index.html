@@ -298,6 +298,15 @@
                 <button type="button" class="ghost" id="dividers-everywhere">Same on every shelf</button>
               </div>
             </div>
+            <!-- A sliding glass door on the chosen shelf, and which half it starts on (shelf.js, drawn by shelf3d.js) -->
+            <div class="edit-row">
+              <span class="edit-label" id="door-label">Glass door</span>
+              <div class="home-actions segmented" role="group" aria-labelledby="door-label">
+                <button type="button" class="ghost" data-door="" aria-pressed="true">None</button>
+                <button type="button" class="ghost" data-door="left" aria-pressed="false">Left</button>
+                <button type="button" class="ghost" data-door="right" aria-pressed="false">Right</button>
+              </div>
+            </div>
             <!-- What the shelves are built from, and in which wood (shelf.js, drawn by frames.js) -->
             <p class="edit-label" id="frame-label">Frame</p>
             <div class="home-actions segmented frame-buttons" id="frame-buttons" role="group" aria-labelledby="frame-label"></div>
@@ -354,7 +363,7 @@
     <script src="music.js?v=20261215"></script>
     <script src="book.js?v=20261215"></script>
     <script src="games.js?v=20261217"></script>
-    <script src="shelf.js?v=20261220"></script>
+    <script src="shelf.js?v=20261221"></script>
     <script src="shelves.js?v=20261215"></script>
     <script src="player.js?v=20261215"></script>
     <script type="importmap">
@@ -368,7 +377,7 @@
         }
       }
     </script>
-    <script type="module" src="shelf3d.js?v=20261219"></script>
+    <script type="module" src="shelf3d.js?v=20261222"></script>
     <script type="module" src="share.js?v=20261215"></script>
     <script type="module" src="account.js?v=20261215"></script>
   </body>

@@ -217,6 +217,9 @@ function setPickMode(mode) {
 // `layout.frame` is what the shelves are built from: { type: "cubby", wood: "walnut" } (see
 // FRAME_TYPES and WOODS). In a bookcase, each shelf can have `dividers`: how many upright
 // boards split it up, evenly spaced.
+//
+// Any shelf can have a sliding glass `door`: "left" or "right", the half it covers (shelf3d.js
+// draws it, and slides it across when you click it).
 
 const PILE_STYLES = ["upright", "leaning", "stacked", "racked"];
 
@@ -301,6 +304,7 @@ function tidyLayout() {
         const n = Math.round(Number(shelf.dividers) || 0);
         if (n > 0) shelf.dividers = Math.min(n, MAX_DIVIDERS);
         else delete shelf.dividers;
+        if (shelf.door !== "left" && shelf.door !== "right") delete shelf.door;
     }
 
     targetShelf = Math.min(targetShelf, layout.shelves.length - 1);
@@ -530,6 +534,22 @@ function dividerCount() {
     return layout.shelves[targetShelf].dividers || 0;
 }
 
+// Give the chosen shelf a glass door on its left or right half, or take it away ("")
+const doorButtons = document.querySelectorAll("[data-door]");
+function setDoor(side) {
+    const shelf = layout.shelves[targetShelf];
+    if (side) shelf.door = side;
+    else delete shelf.door;
+    saveLayout();
+    renderShelf([]);
+    showPicked();
+}
+for (const button of doorButtons) {
+    button.addEventListener("click", function () {
+        setDoor(button.dataset.door);
+    });
+}
+
 for (const kind of FRAME_TYPES) {
     const button = document.createElement("button");
     button.type = "button";
@@ -574,6 +594,10 @@ function showFrame() {
     for (const button of woodButtonsEl.children) {
         button.setAttribute("aria-pressed", String(button.dataset.wood === ((layout.frame && layout.frame.wood) || "white")));
         button.disabled = !kind.wood;
+    }
+    const door = layout.shelves[targetShelf].door || "";
+    for (const button of doorButtons) {
+        button.setAttribute("aria-pressed", String(button.dataset.door === door));
     }
     dividerPickerEl.hidden = !kind.dividers;
     const n = dividerCount();
