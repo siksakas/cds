@@ -12,6 +12,8 @@
 // "Digital Camera" model by xxseany (https://sketchfab.com/3d-models/digital-camera-1fc28e2367594229a9f1f2e586a8cff3), CC-BY-4.0.
 // "Werlisa PX2310" model by eyesCloud3D (https://sketchfab.com/3d-models/werlisa-px2310-f57eb07d05c4435393a2039c882e6f31), CC-BY-4.0.
 // "Super Nintendo Game Console" model by Laser Design (https://sketchfab.com/3d-models/super-nintendo-game-console-1a6e9379d2de450c84523846668ef082), CC-BY-NC-4.0.
+// Headphones, alarm clock and toy cars (models/headphones.glb, alarm_clock.glb, car_*.glb): made with
+// Meshy (https://www.meshy.ai) from reference photos, cleaned up in Blender.
 
 import * as THREE from "three";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
@@ -125,6 +127,41 @@ window.toggleShadows = function () {
     showShadows();
 };
 shadowsButton.addEventListener("click", window.toggleShadows);
+
+// The room's background, white or black (in the Display menu); remembered between visits
+let darkOn = localStorage.getItem("dig_background") === "black";
+const darkButton = document.getElementById("toggle-dark");
+function showBackground() {
+    scene.background.set(darkOn ? 0x000000 : 0xffffff);
+    document.body.classList.toggle("dark-room", darkOn);
+    darkButton.setAttribute("aria-pressed", String(darkOn));
+}
+darkButton.addEventListener("click", function () {
+    darkOn = !darkOn;
+    localStorage.setItem("dig_background", darkOn ? "black" : "white");
+    showBackground();
+});
+showBackground();
+
+// The Display button opens and closes its menu; clicking elsewhere or Escape closes it
+const displayButton = document.getElementById("display");
+const displayMenu = document.getElementById("display-menu");
+function setDisplayOpen(open) {
+    displayMenu.hidden = !open;
+    displayButton.setAttribute("aria-expanded", String(open));
+}
+displayButton.addEventListener("click", function () {
+    setDisplayOpen(displayMenu.hidden);
+});
+document.addEventListener("pointerdown", function (event) {
+    if (!displayMenu.hidden && !event.target.closest("#display-group")) setDisplayOpen(false);
+});
+document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape" && !displayMenu.hidden) {
+        setDisplayOpen(false);
+        displayButton.focus();
+    }
+});
 
 // Everything on the shelf goes in here, so it can all be cleared at once
 const world = new THREE.Group();
@@ -321,6 +358,7 @@ const trayZ = CASE_D / 2 - TRAY_D / 2;  // the tray sits against the spine end
 const bookletZ = CASE_D / 2 - HINGE_W - 0.12 - BOOKLET / 2; // 0.12: a gap where the disc shows
 
 function makeCase(record) {
+    if (record.kind === "game") return makeGameCase(record); // games.js: a game in a pile
     const group = new THREE.Group();
     const middle = CASE_H / 2;   // halfway up the case
     const front = TRAY_W / 2;    // the front of the tray, where the booklet lies
@@ -1087,10 +1125,10 @@ function slotDivider(thing, row, splitX) {
     for (const t of things) if (t.thing !== thing) t.thing.x = t.left - shelfMin;
     const shelf = layout.shelves[row];
     for (const info of piles) {
-        if (info.row !== row || info.pile.style === "stacked") continue;
+        if (info.row !== row || !ROW_STYLES.includes(info.pile.style)) continue;
         if (splitX <= info.left + 0.01 || splitX >= info.left + info.width - 0.01) continue;
         const k = info.parts.findIndex(function (c) {
-            return c.restX - CASE_W / 2 >= splitX - 0.01;
+            return c.restX - c.size.w / 2 >= splitX - 0.01;
         });
         if (k <= 0) continue;
         const keys = info.pile.records;
@@ -1125,11 +1163,11 @@ function splitAt(row, mid) {
     for (const info of piles) {
         if (info.row !== row) continue;
         const left = info.left, right = info.left + info.width;
-        if (mid > left && mid < right && info.pile.style !== "stacked") {
+        if (mid > left && mid < right && ROW_STYLES.includes(info.pile.style)) {
             // The gap between two CDs (or an end of the pile) nearest where it was dropped
             let spot = right;
             for (const c of info.parts) {
-                const edge = c === info.parts[0] ? left : c.restX - CASE_W / 2;
+                const edge = c === info.parts[0] ? left : c.restX - c.size.w / 2;
                 if (Math.abs(mid - edge) < Math.abs(mid - spot)) spot = edge;
             }
             return spot;
@@ -1155,7 +1193,7 @@ window.slotDividerBeforePicked = function (thing) {
         if (!first || c.pile.row < first.pile.row || (c.pile.row === first.pile.row && c.restX < first.restX)) first = c;
     }
     if (!first) return;
-    slotDivider(thing, first.pile.row, first.restX - CASE_W / 2);
+    slotDivider(thing, first.pile.row, first.restX - first.size.w / 2);
     keepShelfLength();
     renderShelf([]); // shelf.js: saves and draws again
 };
@@ -1173,7 +1211,14 @@ const BASE_LENGTH = 60;         // cm: a shelf that fits itself to what's on it 
                                 // so a new or nearly empty one still looks like a real shelf with room to fill
 const LEAN = 0.3;               // how far a leaning case tips over (radians, about 17°)
 const THING_GAP = 0.5;          // space between the CDs and a thing next to them
-const STACK_GAP = 0.02;         // a hair between stacked cases, so they don't flicker into each other
+const STACK_GAP = 0.02;
+const FLAT_STYLES = ["stacked", "fanned"]; // piles whose cases lie flat, so a gadget can sit on top
+
+// Can this thing rest on top of a stack of CDs or a magazine pile? The 3D models can
+// (discman, digicam, headphones, toy cars...); magazines, books, Polaroids and the rest can't.
+function canPerch(thing) {
+    return Boolean(modelFile(thing)); // shelf.js
+}         // a hair between stacked cases, so they don't flicker into each other
 
 // Each case sits in a "holder" that the animation moves around (lift, pull, drop). Inside it,
 // the case itself is turned and placed for its pile's style.
@@ -1299,16 +1344,182 @@ function makeRack(width, count, backZ) {
 // How tall a racked case stands: its front top corner, tipped back
 const RACKED_H = RACK_BED + CASE_D * Math.sin(RACK_TILT) + CASE_H * Math.cos(RACK_TILT);
 
-// How wide a pile is along the shelf
-function pileWidth(style, count) {
-    if (style === "stacked") return CASE_H;
-    const row = count * CASE_W + (count - 1) * CASE_GAP;
-    if (style === "racked") return row + RACK_END * 2;
-    if (style === "leaning" && count > 1) {
-        // The last one stands out from the row by its lean, plus its own thickness
-        return row - CASE_W + CASE_H * Math.sin(LEAN) + CASE_W * Math.cos(LEAN);
+// The new poses: a slanted row (all tipped over together), face out (covers toward you,
+// each one in front of and a bit right of the one before) and a fan (a stack, each case
+// turned a little further round than the one below)
+const SLANT = 0.26;      // how far a slanted row tips over (radians, about 15°)
+const FACE_LEAN = 0.12;  // how far back a face-out case leans, toward the wall
+const FACE_SHOW = 0.42;  // how much of each face-out cover the next one leaves showing
+const FAN_TURN = 0.16;   // how far round each case in a fan turns from the one below
+const FAN_SPREAD = 1;    // ...but a whole fan turns no further than this, end to end
+const FRONT_Z = SHELF_D / 2 - 1.2; // as far forward as anything stands (clear of a glass door)
+const BACK_Z = -SHELF_D / 2 + LIP_D + 0.4; // everything is pushed back against the lip
+
+// The styles that are a row of cases standing side by side, which a divider can split
+// and which a run taken out of the middle leaves in pieces
+const ROW_STYLES = ["upright", "leaning", "racked"];
+
+// How big a case is: a CD's jewel case, or a game's case (games.js keys start "game|")
+function caseSize(key) {
+    return String(key).startsWith("game|")
+        ? { w: GAME_W, h: GAME_H, d: GAME_D }
+        : { w: CASE_W, h: CASE_H, d: CASE_D };
+}
+
+// A pile's shape: how wide it is along the shelf, how tall, and for each case (in `keys`
+// order) a spot: where its holder goes (x, from the pile's left edge), whether it lies flat,
+// and place(c, index), which turns and moves the case inside its holder and gives back what
+// goes in the holder (the case, or something holding it). The holder stands at the shelf
+// top, with the case's back against the lip (its depth from the back, see put in drawShelf3d).
+function pileShape(style, keys) {
+    const sizes = keys.map(caseSize);
+    const n = sizes.length;
+    const spots = [];
+    let width = 0, height = 0;
+    const most = function (f) {
+        return sizes.reduce(function (m, s) { return Math.max(m, f(s)); }, 0);
+    };
+
+    if (style === "stacked") {
+        // Lying flat, cover up, spine still facing you: turn the case a quarter turn
+        // so its thickness points up, then lift each one onto the one below
+        width = most(function (s) { return s.h; });
+        let y = 0;
+        sizes.forEach(function (s) {
+            const bottom = y;
+            spots.push({ x: width / 2, flat: true, place: function (c, index) {
+                c.rotation.z = Math.PI / 2;
+                c.rotation.y = wobble(index + 1) * 0.12;
+                c.position.set(s.h / 2 + wobble(index + 7) * 0.6, bottom + s.w / 2, 0);
+                return c;
+            } });
+            y += s.w + STACK_GAP;
+        });
+        height = y;
+    } else if (style === "fanned") {
+        // A stack turned into a fan: each case lies on the one below, turned a little further
+        // round its middle, so the spines splay out like a hand of cards
+        const turn = n > 1 ? Math.min(FAN_TURN, FAN_SPREAD / (n - 1)) : 0;
+        const angles = sizes.map(function (s, k) { return (k - (n - 1) / 2) * turn; });
+        let half = 0, deep = 0; // the widest it reaches either side, and front to back
+        sizes.forEach(function (s, k) {
+            const a = Math.abs(angles[k]);
+            half = Math.max(half, s.h / 2 * Math.cos(a) + s.d / 2 * Math.sin(a));
+            deep = Math.max(deep, s.h / 2 * Math.sin(a) + s.d / 2 * Math.cos(a));
+        });
+        width = half * 2;
+        let y = 0;
+        sizes.forEach(function (s, k) {
+            const bottom = y;
+            spots.push({ x: width / 2, flat: true, place: function (c, index) {
+                const pivot = new THREE.Group();
+                pivot.position.z = deep - s.d / 2; // the fan's middle, clear of the lip
+                pivot.rotation.y = angles[k] + wobble(index + 3) * 0.05;
+                c.rotation.z = Math.PI / 2;
+                c.position.set(s.h / 2, bottom + s.w / 2, 0);
+                pivot.add(c);
+                return pivot;
+            } });
+            y += s.w + STACK_GAP;
+        });
+        height = y;
+    } else if (style === "slanted") {
+        // The whole row tipped over together, like books that have slumped: each case stands
+        // on its bottom-left edge, tipped toward the left, resting on the one before.
+        // Tipped by SLANT, a case of thickness w moves the next one's foot w / cos(SLANT) along.
+        const feet = [];
+        let foot = 0, left = Infinity, right = -Infinity;
+        sizes.forEach(function (s) {
+            feet.push(foot);
+            left = Math.min(left, foot - s.h * Math.sin(SLANT)); // its top-left corner
+            right = Math.max(right, foot + s.w * Math.cos(SLANT)); // its bottom-right corner
+            foot += s.w / Math.cos(SLANT);
+        });
+        width = right - left;
+        sizes.forEach(function (s, k) {
+            spots.push({ x: feet[k] - left, flat: false, place: function (c) {
+                const pivot = new THREE.Group();
+                pivot.rotation.z = SLANT; // tip the top to the left
+                c.position.x = s.w / 2;
+                pivot.add(c);
+                return pivot;
+            } });
+        });
+        height = most(function (s) { return s.h * Math.cos(SLANT) + s.w * Math.sin(SLANT); });
+    } else if (style === "display") {
+        // Face out: turned so the front cover faces you, leaning back a little. Each one stands
+        // in front of the one before and a bit to its right, leaving FACE_SHOW of it showing.
+        let x = 0;
+        const lefts = [];
+        sizes.forEach(function (s) {
+            lefts.push(x);
+            width = Math.max(width, x + s.d);
+            x += s.d * FACE_SHOW;
+        });
+        // Each a case's thickness in front of the last, squeezed up if that runs off the front
+        const first = BACK_Z + 0.15 + most(function (s) { return s.w / 2 + s.h * Math.sin(FACE_LEAN); });
+        const room = FRONT_Z - most(function (s) { return s.w / 2; }) - first;
+        const step = n > 1 ? Math.min(most(function (s) { return s.w; }) + 0.15, room / (n - 1)) : 0;
+        sizes.forEach(function (s, k) {
+            spots.push({ x: lefts[k] + s.d / 2, flat: false, place: function (c) {
+                const pivot = new THREE.Group();
+                pivot.position.z = first + k * step - (BACK_Z + s.d / 2); // the holder sits at BACK_Z + d / 2
+                pivot.rotation.x = -FACE_LEAN; // the top tips back, toward the wall
+                c.rotation.y = -Math.PI / 2; // the cover (its right side) toward you
+                pivot.add(c);
+                return pivot;
+            } });
+        });
+        height = most(function (s) { return s.h * Math.cos(FACE_LEAN); });
+    } else if (style === "racked") {
+        // In a wire rack, each case tipped back on its bottom back edge, so its back
+        // rests on the rack's back rail and its bottom on the sloping bed
+        let x = RACK_END;
+        sizes.forEach(function (s) {
+            spots.push({ x: x + s.w / 2, flat: false, place: function (c) {
+                const pivot = new THREE.Group();
+                pivot.position.set(0, RACK_BED, -s.d / 2 + s.h * Math.sin(RACK_TILT));
+                pivot.rotation.x = -RACK_TILT; // the top tips back, toward the wall
+                c.position.z = s.d / 2;
+                pivot.add(c);
+                return pivot;
+            } });
+            x += s.w + CASE_GAP;
+        });
+        width = x - CASE_GAP + RACK_END;
+        height = most(function (s) { return RACK_BED + s.d * Math.sin(RACK_TILT) + s.h * Math.cos(RACK_TILT); });
+    } else {
+        // Standing in a row. In a leaning pile, the last one leans on the others.
+        const leans = style === "leaning" && n > 1;
+        let x = 0;
+        sizes.forEach(function (s, k) {
+            if (leans && k === n - 1) {
+                // It stands on its bottom-left edge, tipped toward the row, with its
+                // top-left corner resting on the side of the last upright one.
+                // So: a pivot at that bottom edge, tipped over, with the case beside it.
+                const foot = x - CASE_GAP + s.h * Math.sin(LEAN); // where the bottom edge sits
+                spots.push({ x: foot, flat: false, place: function (c) {
+                    const pivot = new THREE.Group();
+                    pivot.rotation.z = LEAN; // tip the top toward the row (to the left)
+                    c.position.x = s.w / 2;
+                    pivot.add(c);
+                    return pivot;
+                } });
+                width = x + s.h * Math.sin(LEAN) + s.w * Math.cos(LEAN);
+            } else {
+                spots.push({ x: x + s.w / 2, flat: false, place: function (c) { return c; } });
+                x += s.w + CASE_GAP;
+                width = x - CASE_GAP;
+            }
+        });
+        height = most(function (s) { return s.h; });
     }
-    return row;
+    return { width: width, height: height, spots: spots };
+}
+
+// How wide a pile of the cases in `keys` is along the shelf
+function pileWidth(style, keys) {
+    return pileShape(style, keys).width;
 }
 
 // Where each pile on shelf `row` starts (its left edge). A pile you've moved remembers its spot
@@ -1322,7 +1533,7 @@ function placePiles(piles, min, max, walls, row) {
     // Piles you've moved stay put, so they're in the way of the rest
     piles.forEach(function (pile, p) {
         if (typeof pile.x !== "number") return;
-        const width = pileWidth(pile.style, pile.records.length);
+        const width = pileWidth(pile.style, pile.records);
         lefts[p] = Math.max(min, Math.min(min + pile.x, max - width));
         taken.push([lefts[p] - PILE_GAP, lefts[p] + width + PILE_GAP]);
     });
@@ -1335,7 +1546,7 @@ function placePiles(piles, min, max, walls, row) {
     }
     piles.forEach(function (pile, p) {
         if (typeof pile.x === "number") return;
-        const width = pileWidth(pile.style, pile.records.length);
+        const width = pileWidth(pile.style, pile.records);
         lefts[p] = firstOpening(min, width, taken);
         taken.push([lefts[p] - PILE_GAP, lefts[p] + width + PILE_GAP]);
     });
@@ -1392,7 +1603,7 @@ function wobble(n) {
 function rowNeeded(shelf, row) {
     let x = 0;
     for (const pile of shelf.piles) {
-        x += pileWidth(pile.style, pile.records.length) + PILE_GAP;
+        x += pileWidth(pile.style, pile.records) + PILE_GAP;
     }
     for (const thing of layout.things) {
         if (thing.shelf !== row) continue;
@@ -1403,7 +1614,7 @@ function rowNeeded(shelf, row) {
     const lefts = placePiles(shelf.piles, 0, Infinity, [], row);
     let end = 0;
     shelf.piles.forEach(function (pile, p) {
-        end = Math.max(end, lefts[p] + pileWidth(pile.style, pile.records.length) + PILE_GAP);
+        end = Math.max(end, lefts[p] + pileWidth(pile.style, pile.records) + PILE_GAP);
     });
     for (const thing of layout.things) {
         if (thing.shelf === row && typeof thing.x === "number") end = Math.max(end, thing.x + kindOf(thing).size + PILE_GAP);
@@ -1499,7 +1710,7 @@ function rowTight(row) {
     const lefts = placePiles(shelf.piles, 0, Infinity, [], row);
     let end = null; // where the CDs end, as the unmoved things line up after them
     shelf.piles.forEach(function (pile, p) {
-        const right = lefts[p] + pileWidth(pile.style, pile.records.length);
+        const right = lefts[p] + pileWidth(pile.style, pile.records);
         end = end === null ? right : Math.max(end, right);
     });
     if (end !== null) furthest = Math.max(furthest, end);
@@ -1524,7 +1735,7 @@ function fitsBetweenDividers(row, length) {
     const lastX = length / 2 - 4;
     let x = -length / 2 + 4;
     for (const pile of layout.shelves[row].piles) {
-        const width = pileWidth(pile.style, pile.records.length);
+        const width = pileWidth(pile.style, pile.records);
         x = pastWalls(x, width, walls) + width + PILE_GAP;
     }
     for (const thing of layout.things) {
@@ -1705,8 +1916,8 @@ function drawShelf3d(items, justBought) {
     const lastX = length / 2 - SHELF_END;   // piles and things you move stay between firstX and this
     shelfMin = firstX;
     shelfMax = lastX;
-    const backZ = -SHELF_D / 2 + LIP_D + 0.4; // everything is pushed back against the lip
-    const restZ = backZ + CASE_D / 2;
+    const backZ = BACK_Z;
+    const restZ = backZ + CASE_D / 2; // where things stand front to back (a case works out its own)
 
     let newOnes = 0;
     tallest = CASE_H;
@@ -1716,6 +1927,8 @@ function drawShelf3d(items, justBought) {
     // gives back what goes in the holder: the case, or something holding it.
     function put(pileInfo, index, shelfY, x, flat, place) {
         const record = items[index];
+        const size = caseSize(recordKey(record));
+        const restZ = backZ + size.d / 2; // its back against the lip
         const holder = new THREE.Group();
         const c = makeCase(record);
         c.userData.index = index; // so a click on any part knows which one it is
@@ -1745,7 +1958,7 @@ function drawShelf3d(items, justBought) {
         // Was it somewhere else? Then it starts there and slides over (see slideFrom)
         const slide = old && !drop ? slideFrom(old, x, shelfY) : { x: 0, y: 0 };
         cases[index] = {
-            group: holder, index: index, record: record, pile: pileInfo, flat: flat,
+            group: holder, index: index, record: record, size: size, pile: pileInfo, flat: flat,
             restX: x, restY: shelfY, restZ: restZ, box: box,
             lift: old ? old.lift : 0, pull: old ? old.pull : 0, drop: drop, dropAt: dropAt,
             slideX: slide.x, slideY: slide.y,
@@ -1788,72 +2001,44 @@ function drawShelf3d(items, justBought) {
             });
             const count = indexes.length;
             x = lefts[p];
-            const pileInfo = { row: row, pile: pile, left: x, width: pileWidth(pile.style, count), min: firstX, max: lastX, parts: [] };
+            const shape = pileShape(pile.style, pile.records);
+            const pileInfo = { row: row, pile: pile, left: x, width: shape.width, height: shape.height, min: firstX, max: lastX, parts: [] };
             piles.push(pileInfo);
 
-            if (pile.style === "stacked") {
-                // Lying flat, cover up, spine still facing you: turn the case a quarter turn
-                // so its thickness points up, then lift each one onto the one below
-                indexes.forEach(function (index, k) {
-                    put(pileInfo, index, shelfY, x + CASE_H / 2, true, function (c) {
-                        c.rotation.z = Math.PI / 2;
-                        c.rotation.y = wobble(index + 1) * 0.12;
-                        c.position.set(CASE_H / 2 + wobble(index + 7) * 0.6, k * (CASE_W + STACK_GAP) + CASE_W / 2, 0);
-                        return c;
-                    });
-                });
-                tallest = Math.max(tallest, count * (CASE_W + STACK_GAP));
-            } else if (pile.style === "racked") {
-                // In a wire rack, each case tipped back on its bottom back edge, so its back
-                // rests on the rack's back rail and its bottom on the sloping bed
-                const rack = makeRack(pileWidth("racked", count), count, backZ);
+            if (pile.style === "racked") {
+                // The rack is built to fit the pile
+                const rack = makeRack(shape.width, count, backZ);
                 rack.position.set(x, shelfY, 0);
                 world.add(rack);
                 pileInfo.rack = rack;
-                indexes.forEach(function (index, k) {
-                    put(pileInfo, index, shelfY, x + RACK_END + k * (CASE_W + CASE_GAP) + CASE_W / 2, false, function (c) {
-                        const pivot = new THREE.Group();
-                        pivot.position.set(0, RACK_BED, -CASE_D / 2 + CASE_H * Math.sin(RACK_TILT));
-                        pivot.rotation.x = -RACK_TILT; // the top tips back, toward the wall
-                        c.position.z = CASE_D / 2;
-                        pivot.add(c);
-                        return pivot;
-                    });
-                });
-                if (row === 0) tallest = Math.max(tallest, RACKED_H);
-            } else {
-                // Standing in a row. In a leaning pile, the last one leans on the others.
-                const leans = pile.style === "leaning" && count > 1;
-                indexes.forEach(function (index, k) {
-                    if (leans && k === count - 1) {
-                        // It stands on its bottom-left edge, tipped toward the row, with its
-                        // top-left corner resting on the side of the last upright one.
-                        // So: a pivot at that bottom edge, tipped over, with the case beside it.
-                        const rowEnd = x + k * (CASE_W + CASE_GAP) - CASE_GAP;
-                        const foot = rowEnd + CASE_H * Math.sin(LEAN); // where the bottom edge sits
-                        put(pileInfo, index, shelfY, foot, false, function (c) {
-                            const pivot = new THREE.Group();
-                            pivot.rotation.z = LEAN; // tip the top toward the row (to the left)
-                            c.position.x = CASE_W / 2;
-                            pivot.add(c);
-                            return pivot;
-                        });
-                    } else {
-                        put(pileInfo, index, shelfY, x + k * (CASE_W + CASE_GAP) + CASE_W / 2, false, function (c) {
-                            return c;
-                        });
-                    }
-                });
             }
-            x += pileWidth(pile.style, count) + PILE_GAP;
+            indexes.forEach(function (index, k) {
+                const spot = shape.spots[k];
+                put(pileInfo, index, shelfY, x + spot.x, spot.flat, function (c) {
+                    return spot.place(c, index);
+                });
+            });
+            if (row === 0) tallest = Math.max(tallest, shape.height);
+            x += shape.width + PILE_GAP;
             furthest = Math.max(furthest, x); // piles can overlap, so the last one isn't always furthest right
         });
         rowEnds[row] = furthest;
     });
 
+    // Tops you can put a gadget on: CDs lying flat (stacked or fanned), and magazine piles
+    // (added below, once they're placed). Each is { row, left, right, top }, top above the plank.
+    const tops = [];
+    for (const p of piles) {
+        if (FLAT_STYLES.includes(p.pile.style)) tops.push({ row: p.row, left: p.left, right: p.left + p.width, top: p.height });
+    }
+
     // Things go where you've moved them (thing.x, from firstX, like a pile's x), or else in a
     // row just right of the CDs on their shelf (shelf.js keeps which shelf in layout.things)
-    layout.things.forEach(function (thing, t) {
+    // Gadgets go last, so the magazine piles they might rest on are already placed
+    const order = layout.things.map(function (thing, t) { return t; });
+    order.sort(function (a, b) { return canPerch(layout.things[a]) - canPerch(layout.things[b]); });
+    order.forEach(function (t) {
+        const thing = layout.things[t];
         const row = thing.shelf;
 
         // Like a case, it sits in a holder that the animation moves (lift and pull)
@@ -1905,14 +2090,28 @@ function drawShelf3d(items, justBought) {
         else rowEnds[row] = left + width + PILE_GAP; // the next unmoved thing goes after this one
         left = Math.max(firstX, Math.min(left, lastX - width));
         holder.position.x = left - box.min.x;
+        // A gadget whose middle is over a stack of CDs or a magazine pile rests on top of it
+        let y = -row * ROW_GAP;
+        if (canPerch(thing)) {
+            const middle = left + width / 2;
+            let top = 0;
+            for (const s of tops) {
+                if (s.row === row && middle > s.left && middle < s.right) top = Math.max(top, s.top);
+            }
+            y += top;
+            if (row === 0) tallest = Math.max(tallest, top + box.max.y - box.min.y);
+        } else if (thing.kind === "pile") {
+            tops.push({ row: row, left: left, right: left + width, top: box.max.y + row * ROW_GAP });
+        }
+        holder.position.y = y;
         world.add(holder);
         const old = thingsBefore.find(function (e) {
             return e.thing === thing;
         });
-        const slide = old ? slideFrom(old, holder.position.x, -row * ROW_GAP) : { x: 0, y: 0 };
+        const slide = old ? slideFrom(old, holder.position.x, y) : { x: 0, y: 0 };
         const entry = {
             group: holder, index: t, thing: thing, row: row,
-            restX: holder.position.x, restY: -row * ROW_GAP, restZ: z, lift: old ? old.lift : 0, pull: old ? old.pull : 0,
+            restX: holder.position.x, restY: y, restZ: z, lift: old ? old.lift : 0, pull: old ? old.pull : 0,
             slideX: slide.x, slideY: slide.y,
             left: left, width: width, min: firstX, max: lastX,
             box: new THREE.Box3().setFromObject(holder),
@@ -1956,6 +2155,92 @@ onPartsLoaded(function () {
 
 // ---------- Aiming the camera ----------
 
+// The camera never jumps. A new view (the shelves change size, the window is resized) or a
+// turn of the scroll wheel becomes a goal, and the camera glides there: it swings round the
+// shelf, closes in or backs off, and slides along, all at once. It speeds up gently and
+// slows to a stop, and if the goal moves on the way (the width slider), it follows without
+// a jerk. Grabbing the view yourself stops a glide where it is.
+const CAMERA_GLIDE = 0.22; // seconds, roughly how long a glide takes to get most of the way
+let aimedOnce = false;
+let cameraGoal = null; // { position, target, maxDistance }, or null when it's still
+let cameraSpeed = { x: 0, y: 0, z: 0, radius: 0, phi: 0, theta: 0 };
+let wheelFrom = null; // where the camera was before this frame's scroll-wheel zoom
+let lastCameraTime = performance.now();
+
+// OrbitControls zooms the whole step as soon as the wheel turns. Just before it does,
+// remember where the camera is, and put it where it's going (so quick turns add up)...
+canvas.addEventListener("wheel", function () {
+    if (reduceMotion || !controls.enabled) return;
+    if (!wheelFrom) {
+        wheelFrom = { position: camera.position.clone(), target: controls.target.clone() };
+        if (cameraGoal) {
+            camera.position.copy(cameraGoal.position);
+            controls.target.copy(cameraGoal.target);
+        }
+    }
+}, { capture: true, passive: true });
+
+controls.addEventListener("start", function () {
+    if (wheelFrom) return; // the wheel's own zoom glides
+    cameraGoal = null;
+    cameraSpeed = { x: 0, y: 0, z: 0, radius: 0, phi: 0, theta: 0 };
+});
+
+// One step of a spring that's just stiff enough not to overshoot (it eases in and out)
+function springTo(from, to, key, dt) {
+    const omega = 2 / CAMERA_GLIDE;
+    const x = omega * dt;
+    const ease = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+    const change = from - to;
+    const temp = (cameraSpeed[key] + omega * change) * dt;
+    cameraSpeed[key] = (cameraSpeed[key] - omega * temp) * ease;
+    return to + (change + temp) * ease;
+}
+
+function moveCamera() {
+    const now = performance.now();
+    const dt = Math.min(now - lastCameraTime, 34) / 1000; // a long pause counts as one normal frame
+    lastCameraTime = now;
+
+    // ...then, here, take the step it zoomed as the goal and glide there from where it was
+    if (wheelFrom) {
+        cameraGoal = {
+            position: camera.position.clone(), target: controls.target.clone(),
+            maxDistance: cameraGoal ? cameraGoal.maxDistance : controls.maxDistance,
+        };
+        camera.position.copy(wheelFrom.position);
+        controls.target.copy(wheelFrom.target);
+        wheelFrom = null;
+    }
+    if (!cameraGoal) return;
+
+    // Swing round the target rather than cutting straight across, so turning from a
+    // side view back to the front keeps its distance from the shelf on the way
+    const target = controls.target;
+    const from = new THREE.Spherical().setFromVector3(camera.position.clone().sub(target));
+    const to = new THREE.Spherical().setFromVector3(cameraGoal.position.clone().sub(cameraGoal.target));
+    let turn = to.theta - from.theta;
+    turn = Math.atan2(Math.sin(turn), Math.cos(turn)); // the short way round
+    target.set(
+        springTo(target.x, cameraGoal.target.x, "x", dt),
+        springTo(target.y, cameraGoal.target.y, "y", dt),
+        springTo(target.z, cameraGoal.target.z, "z", dt)
+    );
+    from.radius = springTo(from.radius, to.radius, "radius", dt);
+    from.phi = springTo(from.phi, to.phi, "phi", dt);
+    from.theta = springTo(from.theta, from.theta + turn, "theta", dt);
+    camera.position.copy(target).add(new THREE.Vector3().setFromSpherical(from));
+    camera.lookAt(target);
+
+    if (camera.position.distanceTo(cameraGoal.position) < 0.005 && target.distanceTo(cameraGoal.target) < 0.005) {
+        camera.position.copy(cameraGoal.position);
+        target.copy(cameraGoal.target);
+        controls.maxDistance = cameraGoal.maxDistance;
+        cameraGoal = null;
+        cameraSpeed = { x: 0, y: 0, z: 0, radius: 0, phi: 0, theta: 0 };
+    }
+}
+
 // Look at the shelves from the front-right, a little above, and back off until they fit
 const VIEW = new THREE.Vector3(0.62, 0.26, 1).normalize();
 
@@ -1978,11 +2263,20 @@ function aimCamera() {
     const narrowest = Math.min(upDownAngle, sideAngle);
     const distance = radius / Math.sin(narrowest / 2);
 
-    camera.position.copy(center).addScaledVector(VIEW, distance);
-    controls.target.copy(center);
+    // The first view is where the camera starts; after that it glides to each new one
+    const position = center.clone().addScaledVector(VIEW, distance);
     controls.minDistance = 2;
-    controls.maxDistance = distance * 3;
-    controls.update();
+    if (!aimedOnce || reduceMotion) {
+        aimedOnce = true;
+        camera.position.copy(position);
+        controls.target.copy(center);
+        controls.maxDistance = distance * 3;
+        controls.update();
+    } else {
+        cameraGoal = { position: position, target: center, maxDistance: distance * 3 };
+        // Let it be as far out as it is now until it gets there, or the limit would snap it in
+        controls.maxDistance = Math.max(controls.maxDistance, distance * 3);
+    }
 
     // Put the shadow light above and to the left, and make its shadow cover the whole shelf
     sun.position.set(center.x - radius, center.y + radius * 2, center.z + radius);
@@ -2106,6 +2400,7 @@ renderer.setAnimationLoop(function () {
         d.glass.material = editing ? faintGlass : reededGlass;
     }
 
+    moveCamera();
     controls.update();
     renderer.render(scene, camera);
     frameHovered();
@@ -2261,8 +2556,8 @@ function hideTip() {
 function describe(event, what) {
     if (what && what.case) {
         const c = what.case;
-        const name = c.record.title + " · " + (c.record.artist || c.record.author || "");
-        if (!editing) return showTip(event, name, "Click to play");
+        const name = c.record.title + " · " + (isGame(c.record) ? gameLine(c.record) : c.record.artist || c.record.author || "");
+        if (!editing) return showTip(event, name, isGame(c.record) ? "Game" : "Click to play");
         const n = picked.length + pickedThings.length;
         if (pickMode === "pile") {
             const count = c.pile.parts.length;
@@ -2464,7 +2759,7 @@ function dragTo(event) {
 // Keep each shelf's piles in order, left to right (new records join the last one)
 function sortPiles(shelf) {
     shelf.piles.sort(function (a, b) {
-        return a.x + pileWidth(a.style, a.records.length) / 2 - (b.x + pileWidth(b.style, b.records.length) / 2);
+        return a.x + pileWidth(a.style, a.records) / 2 - (b.x + pileWidth(b.style, b.records) / 2);
     });
 }
 
@@ -2537,7 +2832,7 @@ function drop(d) {
                 // Out of their piles, into a new one (in the style of their pile, if they all came from one)
                 sources.forEach(leaveTheRest(keys));
                 const style = only ? only.pile.style : "upright";
-                left = Math.max(shelfMin, Math.min(left, shelfMax - pileWidth(style, keys.length)));
+                left = Math.max(shelfMin, Math.min(left, shelfMax - pileWidth(style, keys)));
                 layout.shelves[row].piles.push({ style: style, records: keys, x: left - shelfMin });
             }
         }
@@ -2555,7 +2850,7 @@ function drop(d) {
 function leaveTheRest(keys) {
     return function (info) {
         const pile = info.pile;
-        if (pile.style === "stacked") {
+        if (!ROW_STYLES.includes(pile.style)) {
             pile.records = pile.records.filter(function (key) {
                 return !keys.includes(key);
             });
@@ -2573,7 +2868,7 @@ function leaveTheRest(keys) {
             if (!run) {
                 // (A run from a rack keeps a rack of its own, which starts RACK_END before its first case)
                 const racked = pile.style === "racked" ? RACK_END : 0;
-                run = { left: c === leaner ? c.box.min.x : c.restX - CASE_W / 2 - racked, records: [], leans: false };
+                run = { left: c === leaner ? c.box.min.x : c.restX - c.size.w / 2 - racked, records: [], leans: false };
                 runs.push(run);
             }
             run.records.push(key);
@@ -2654,7 +2949,7 @@ function pickedPiles() {
 // R (shelf.js): the piles holding picked CDs go stacked → leaning → upright → racked → stacked.
 // They all take the style after the first one's, so mixed piles end up matching.
 // The pile buttons pass the style to use (`to`). Either way each pile stays on its own shelf.
-const RESTYLE_NEXT = { stacked: "leaning", leaning: "upright", upright: "racked", racked: "stacked" };
+const RESTYLE_NEXT = { upright: "leaning", leaning: "slanted", slanted: "stacked", stacked: "fanned", fanned: "display", display: "racked", racked: "upright" };
 function restylePicked(to) {
     const list = pickedPiles();
     if (list.length === 0) return;
@@ -2670,14 +2965,14 @@ function restylePicked(to) {
         const pile = info.pile;
         const count = pile.records.length;
         const oldLeft = pile.x;
-        const oldRight = oldLeft + pileWidth(pile.style, count);
-        const width = pileWidth(style, count);
+        const oldRight = oldLeft + pileWidth(pile.style, pile.records);
+        const width = pileWidth(style, pile.records);
         // Whatever is to its left on this shelf (or the shelf's end) is as far left as it can go,
         // keeping the gap it had
         let limit = 0;
         for (const p of piles) {
             if (p.row !== info.row || p.pile === pile) continue;
-            const right = p.pile.x + pileWidth(p.pile.style, p.pile.records.length);
+            const right = p.pile.x + pileWidth(p.pile.style, p.pile.records);
             if (right <= oldLeft + 0.01) limit = Math.max(limit, right + Math.min(PILE_GAP, oldLeft - right));
         }
         for (const t of things) {
@@ -2715,7 +3010,7 @@ function holdShelfLength() {
     let extent = 0;
     layout.shelves.forEach(function (shelf, row) {
         for (const pile of shelf.piles) {
-            if (typeof pile.x === "number") extent = Math.max(extent, pile.x + pileWidth(pile.style, pile.records.length));
+            if (typeof pile.x === "number") extent = Math.max(extent, pile.x + pileWidth(pile.style, pile.records));
         }
         for (const thing of layout.things) {
             if (thing.shelf === row && typeof thing.x === "number") extent = Math.max(extent, thing.x + kindOf(thing).size);
@@ -2765,13 +3060,13 @@ function mergeRacks() {
         return a.row - b.row || a.left - b.left;
     });
     const into = list[0], pile = into.pile;
-    const oldRight = pile.x + pileWidth("racked", pile.records.length);
+    const oldRight = pile.x + pileWidth("racked", pile.records);
     for (const info of list.slice(1)) {
         pile.records = pile.records.concat(info.pile.records);
         const shelf = layout.shelves[info.row];
         shelf.piles.splice(shelf.piles.indexOf(info.pile), 1);
     }
-    const newRight = pile.x + pileWidth("racked", pile.records.length);
+    const newRight = pile.x + pileWidth("racked", pile.records);
     // The nearest thing that was to the right of the first rack, now that the others are gone
     const shelf = layout.shelves[into.row];
     const after = [];
@@ -2819,14 +3114,14 @@ function splitPicked() {
             return pickedKeys.includes(key); // in the order they were in the pile
         });
         if (out.length === pile.records.length) out = pile.records.slice(Math.ceil(pile.records.length / 2));
-        const rightEdge = pile.x + pileWidth(pile.style, pile.records.length);
+        const rightEdge = pile.x + pileWidth(pile.style, pile.records);
         pile.records = pile.records.filter(function (key) {
             return !out.includes(key);
         });
         const shelf = layout.shelves[info.row];
-        const newPile = { style: pile.style, records: out, x: pile.x + pileWidth(pile.style, pile.records.length) + SPLIT_GAP };
+        const newPile = { style: pile.style, records: out, x: pile.x + pileWidth(pile.style, pile.records) + SPLIT_GAP };
         // Push what was to the right of the old pile along by however much wider the two halves are
-        const push = newPile.x + pileWidth(newPile.style, out.length) - rightEdge;
+        const push = newPile.x + pileWidth(newPile.style, out) - rightEdge;
         if (push > 0) {
             for (const other of shelf.piles) {
                 if (other !== pile && other.x >= rightEdge - 0.01) other.x += push;
@@ -3019,7 +3314,7 @@ canvas.addEventListener("click", function (event) {
     if (what && what.case) {
         const c = what.case;
         if (!editing) {
-            playRecord(owned[c.index]); // player.js
+            if (!isGame(c.record)) playRecord(owned[c.index]); // player.js (a game has nothing to play)
             return;
         }
         const from = anchor !== null ? cases[anchor] : null;

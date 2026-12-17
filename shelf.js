@@ -87,6 +87,21 @@ const THINGS = [
             { title: "Werlisa PX2310", file: "models/werlisa_px2310.glb", size: 12, turn: -Math.PI * 0.75 },
         ],
     },
+    // Folded portable headphones, lying on their side with an ear cup facing you
+    { kind: "headphones", label: "headphones", model: "models/headphones.glb", size: 17 },
+    // A small black travel alarm clock, standing with its screen facing you
+    { kind: "clock", label: "alarm clock", model: "models/alarm_clock.glb", size: 11 },
+    // Die-cast toy cars, side on, nose to the left. Pick one to switch between them.
+    {
+        kind: "toycar", label: "toy car", size: 8,
+        models: [
+            { title: "Cream city car", file: "models/car_cream.glb", size: 7 },
+            { title: "Red sports car", file: "models/car_red.glb" },
+            { title: "Camper van", file: "models/car_van.glb", size: 7.5 },
+            { title: "Police car", file: "models/car_police.glb", size: 8.5 },
+            { title: "Pickup truck", file: "models/car_pickup.glb" },
+        ],
+    },
     // No model either: shelf3d.js draws it. It shows a photo you choose (thing.photo, a small
     // JPEG kept right in the layout) with a caption written under it (thing.caption).
     { kind: "polaroid", label: "Polaroid", size: 9 },
@@ -137,23 +152,19 @@ function shelfBooks() {
 
 // The games on your shelf (bought in the game store, games.js)
 function shelfGames() {
-    if (!layout || !Array.isArray(layout.things)) return [];
-    return layout.things.filter(function (thing) {
-        return thing.kind === "game";
-    }).map(function (thing) {
-        return thing.game;
-    });
+    return owned.filter(isGame);
 }
 
-// Put games you've bought on the shelf, the same way as books
+// A game (from games.js) among your records: games stand in piles alongside the CDs
+function isGame(record) {
+    return !!record && record.kind === "game";
+}
+
+// Games you've bought join your records, so they go in piles like CDs (tidyLayout puts them
+// on the shelf in a pile of their own) and drop onto it like CDs when you get home
 function shelveGames(games) {
-    tidyLayout();
-    for (const game of games) {
-        const thing = { kind: "game", shelf: 0, game: game };
-        if (window.shelfForNewThing) thing.shelf = shelfForNewThing(thing);
-        layout.things.push(thing);
-    }
-    saveLayout();
+    owned = owned.concat(games);
+    localStorage.setItem("dig_owned", JSON.stringify(owned));
 }
 
 // Put books you've bought on the first shelf, after the CDs (or, if that's full, the first one
@@ -197,10 +208,13 @@ function setPickMode(mode) {
 // ---------- How the shelves are arranged ----------
 //
 // `layout` is a list of shelves, top to bottom. Each shelf holds piles, left to right, and
-// each pile holds records in one of three styles:
+// each pile holds records (CDs, and games from games.js) in one of these styles:
 //   "upright"  standing side by side, spines out
 //   "leaning"  standing side by side, with the last one leaning against the rest
+//   "slanted"  the whole row tipped over together, each resting on the one before
 //   "stacked"  lying flat, one on top of the other
+//   "fanned"   a stack, each one turned a little further round, like a hand of cards
+//   "display"  face out: covers toward you, each in front of and a bit right of the last
 //   "racked"   standing in a wire rack, tipped back (the rack is built to fit, see shelf3d.js)
 // Records are named by recordKey(), so the layout survives a reload. shelf3d.js draws it.
 //
@@ -221,7 +235,7 @@ function setPickMode(mode) {
 // Any shelf can have a sliding glass `door`: "left" or "right", the half it covers (shelf3d.js
 // draws it, and slides it across when you click it).
 
-const PILE_STYLES = ["upright", "leaning", "stacked", "racked"];
+const PILE_STYLES = ["upright", "leaning", "slanted", "stacked", "fanned", "display", "racked"];
 
 let layout = null;
 try {
@@ -235,6 +249,7 @@ let visiting = null;
 let targetShelf = 0; // the shelf new piles go on (shelf3d.js highlights it while editing)
 
 function recordKey(record) {
+    if (isGame(record)) return "game|" + record.id; // shelf3d.js knows a game case by this
     return record.title + "|" + record.artist;
 }
 
@@ -252,6 +267,27 @@ function tidyLayout() {
     if (!layout || !Array.isArray(layout.shelves) || layout.shelves.length === 0) {
         layout = { shelves: [{ piles: [] }] };
     }
+    // Games used to be things on the shelf, each on its own. Now they're records, in piles:
+    // move each shelf's games into an upright pile of their own there, where the first was.
+    if (Array.isArray(layout.things) && layout.things.some(function (t) { return t.kind === "game" && t.game; })) {
+        const games = {}; // shelf -> its pile of games
+        layout.things = layout.things.filter(function (thing) {
+            if (thing.kind !== "game") return true;
+            if (!thing.game) return false;
+            const game = Object.assign({ kind: "game" }, thing.game);
+            if (!owned.some(function (o) { return recordKey(o) === recordKey(game); })) owned.push(game);
+            const row = Math.min(thing.shelf || 0, layout.shelves.length - 1);
+            if (!games[row]) {
+                games[row] = { style: "upright", records: [] };
+                if (typeof thing.x === "number") games[row].x = thing.x;
+                layout.shelves[row].piles.push(games[row]);
+            }
+            games[row].records.push(recordKey(game));
+            return false;
+        });
+        localStorage.setItem("dig_owned", JSON.stringify(owned));
+    }
+
     const ownedKeys = owned.map(recordKey);
     const placed = new Set();
     for (const shelf of layout.shelves) {
@@ -271,20 +307,24 @@ function tidyLayout() {
     const newOnes = ownedKeys.filter(function (key) {
         return !placed.has(key);
     });
-    if (newOnes.length) {
+    // New CDs and new games each go in their own pile: games don't join a pile of CDs
+    const isGameKey = function (key) { return key.startsWith("game|"); };
+    for (const group of [newOnes.filter(function (k) { return !isGameKey(k); }), newOnes.filter(isGameKey)]) {
+        if (!group.length) continue;
         // The top shelf, unless it's full and a shelf below has room (shelf3d.js decides;
         // it isn't loaded yet on the very first draw, so then it's the top one)
-        const row = window.shelfForNew ? shelfForNew({ style: "upright", records: newOnes }) : 0;
+        const row = window.shelfForNew ? shelfForNew({ style: "upright", records: group }) : 0;
         const first = layout.shelves[row];
-        // Join the last pile only if it's an upright one that was never moved (so it's at the
-        // end already). Otherwise they start a pile of their own, which shelf3d.js puts in
-        // the first open space from the left.
+        // Join the last pile only if it's an upright one of the same kind that was never moved
+        // (so it's at the end already). Otherwise they start a pile of their own, which
+        // shelf3d.js puts in the first open space from the left.
         let pile = first.piles[first.piles.length - 1];
-        if (!pile || pile.style !== "upright" || typeof pile.x === "number") {
+        const sameKind = pile && pile.records.length && isGameKey(pile.records[0]) === isGameKey(group[0]);
+        if (!pile || pile.style !== "upright" || typeof pile.x === "number" || !sameKind) {
             pile = { style: "upright", records: [] };
             first.piles.push(pile);
         }
-        pile.records = pile.records.concat(newOnes);
+        pile.records = pile.records.concat(group);
     }
 
     // Forget things whose shelf is gone, or whose kind doesn't exist any more
@@ -356,11 +396,11 @@ function renderShelf(justBought) {
         const button = document.createElement("button");
         button.type = "button";
         button.classList.add("shelf-record");
-        button.textContent = items[i].title + " by " + (items[i].artist || items[i].author);
+        button.textContent = items[i].title + (isGame(items[i]) ? " (" + gameLine(items[i]) + ")" : " by " + (items[i].artist || items[i].author));
         button.setAttribute("aria-pressed", "false");
         button.addEventListener("click", function () {
             if (editing) togglePick(i);
-            else playRecord(owned[i]); // player.js
+            else if (!isGame(owned[i])) playRecord(owned[i]); // player.js
         });
         // While editing, the left and right arrows slide this record's pile along the shelf
         button.addEventListener("keydown", function (event) {

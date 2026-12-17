@@ -223,9 +223,9 @@ gameCheckoutButton.addEventListener("click", function () {
     const bought = gameSaved;
     gameSaved = [];
     localStorage.removeItem("dig_games_saved");
-    shelveGames(bought); // shelf.js: they go on the shelf after your CDs
+    shelveGames(bought); // shelf.js: they join your records, in a pile of their own
     renderGameSaved(false);
-    goHome([]);
+    goHome(bought); // ...and drop onto the shelf one after another, like new CDs
 });
 
 gameGoHomeButton.addEventListener("click", function () {

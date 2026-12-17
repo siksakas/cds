@@ -3,7 +3,7 @@
 // covers to load (`wait`, ms), let the app's animation run (`tick`), and aim the camera (`cam`).
 (function () {
     const C = function () { return window.__cap; };
-    const key = function (r) { return r.title + "|" + r.artist; };
+    const key = function (r) { return recordKey(r); }; // shelf.js: a game's key is its own
     const SCENES = {};
     window.SCENES = SCENES;
 
@@ -154,6 +154,25 @@
                 { name: "5-last", tick: 96 },
                 { name: "6-landed", tick: 180 },
             ];
+        },
+    };
+
+    // Every pile pose, with CDs and with games
+    const POSES = ["upright", "leaning", "slanted", "stacked", "fanned", "display", "racked"];
+    SCENES.poses = {
+        setup: function () {
+            set({ frame: "wall", wood: "birch", shelves: [{ piles: [["upright", recs(0, 6)]] }, { piles: [["upright", games().slice(0, 6)]] }] });
+            const shots = [];
+            for (const style of POSES) {
+                for (const row of [0, 1]) {
+                    shots.push({
+                        name: style + (row ? "-games" : "-cds"), wait: 1200,
+                        do: function () { for (const sh of layout.shelves) sh.piles[0].style = style; redraw(); },
+                        cam: function () { aim(boxOf(casesOnRow(row)), { yaw: 0.42, pitch: 0.2, pad: 1.45 }); },
+                    });
+                }
+            }
+            return shots;
         },
     };
 
