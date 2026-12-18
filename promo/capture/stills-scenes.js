@@ -70,10 +70,17 @@
         const w = size.x * Math.cos(yaw) + size.z * Math.sin(Math.abs(yaw));
         const ht = size.y * Math.cos(pitch) + size.z * Math.sin(pitch);
         const dist = Math.max(ht / 2 / Math.tan(v), w / 2 / Math.tan(h)) * (o.pad || 1.25) + size.z / 2;
-        window.__camState = {
-            target: [center.x, center.y, center.z],
-            pos: [center.x + Math.sin(yaw) * Math.cos(pitch) * dist, center.y + Math.sin(pitch) * dist, center.z + Math.cos(yaw) * Math.cos(pitch) * dist],
-            fov: fov,
+        const view = { target: [center.x, center.y, center.z], yaw: yaw, pitch: pitch, dist: dist, fov: fov };
+        if (!o.only) window.__camState = camOf(view);
+        return view;
+    }
+    // A view ({ target, yaw, pitch, dist, fov }) as the harness's camera state
+    function camOf(v) {
+        const t = v.target;
+        return {
+            target: t.slice(),
+            pos: [t[0] + Math.sin(v.yaw) * Math.cos(v.pitch) * v.dist, t[1] + Math.sin(v.pitch) * v.dist, t[2] + Math.cos(v.yaw) * Math.cos(v.pitch) * v.dist],
+            fov: v.fov,
         };
     }
     const thing = function (i) { return C().things[i].group; };
@@ -83,6 +90,14 @@
     };
     const casesOnRow = function (row) {
         return C().cases.filter(function (c) { return c && c.pile && c.pile.row === row; }).map(function (c) { return c.group; });
+    };
+
+    // For clips.mjs: the same helpers
+    window.__S = {
+        set: set, redraw: redraw, aim: aim, camOf: camOf, boxOf: boxOf, everything: everything,
+        casesOf: function (i) { return casesOf(i); }, casesOnRow: function (r) { return casesOnRow(r); },
+        thingsOf: function (k) { return thingsOf(k); }, one: function (k, v) { return one(k, v); },
+        recs: recs, games: games, books: books, key: key, dropIn: dropIn, HERO: function (f, w) { HERO(f, w); },
     };
 
     // Each shot's own change and camera, run just before it's taken
@@ -108,7 +123,7 @@
             frame: frame || "wall", wood: wood || "birch",
             shelves: [
                 { piles: [["upright", recs(0, 9)], ["leaning", recs(9, 5)], ["stacked", recs(14, 4)]] },
-                { piles: [["racked", recs(18, 6)]] },
+                { piles: [["racked", recs(18, 6)], ["leaning", g.slice(0, 5)]] },
             ],
             things: [
                 { kind: "magazine", shelf: 0, cover: 1 },
@@ -116,8 +131,9 @@
                 { kind: "polaroid", shelf: 0, photo: "imgs/4AM.jpg", caption: "tokyo '24" },
                 { kind: "label", shelf: 1, label: "City pop" },
                 ...b.slice(0, 4).map(function (x) { return { kind: "book", shelf: 1, book: x }; }),
-                ...g.slice(0, 5).map(function (x) { return { kind: "game", shelf: 1, game: x }; }),
+                { kind: "headphones", shelf: 0 },
                 { kind: "console", shelf: 1 },
+                { kind: "toycar", shelf: 1, variant: 1 },
                 { kind: "digicam", shelf: 1, variant: 1 },
                 { kind: "pile", shelf: 1, cover: 4 },
             ],
@@ -129,8 +145,8 @@
             return [
                 { name: "front", cam: function () { aim(everything(), { yaw: 0.12, pitch: 0.1, pad: 1.15 }); } },
                 { name: "angle", cam: function () { aim(everything(), { yaw: 0.42, pitch: 0.2, pad: 1.1 }); } },
-                { name: "top-shelf", cam: function () { aim(boxOf(casesOnRow(0).concat(thingsOf("magazine"), thingsOf("discman"), thingsOf("polaroid"))), { yaw: 0.3, pitch: 0.07, pad: 1.12 }); } },
-                { name: "bottom-shelf", cam: function () { aim(boxOf(casesOnRow(1).concat(thingsOf("book"), thingsOf("game"), thingsOf("console"), thingsOf("digicam"), thingsOf("pile"), thingsOf("label"))), { yaw: -0.32, pitch: 0.1, pad: 1.12 }); } },
+                { name: "top-shelf", cam: function () { aim(boxOf(casesOnRow(0).concat(thingsOf("magazine"), thingsOf("polaroid"))), { yaw: 0.3, pitch: 0.1, pad: 1.15 }); } },
+                { name: "bottom-shelf", cam: function () { aim(boxOf(casesOnRow(1).concat(thingsOf("book"), thingsOf("toycar"), thingsOf("console"), thingsOf("digicam"), thingsOf("pile"), thingsOf("label"))), { yaw: -0.32, pitch: 0.1, pad: 1.12 }); } },
             ];
         },
     };
@@ -226,6 +242,9 @@
                     { kind: "magazine", shelf: 0, cover: 3 },
                 ],
             });
+            layout.shelves.push({ piles: [] });
+            layout.things.push({ kind: "headphones", shelf: 1 }, { kind: "clock", shelf: 1 }, { kind: "toycar", shelf: 1, variant: 0 }, { kind: "toycar", shelf: 1, variant: 3 }, { kind: "toycar", shelf: 1, variant: 4 });
+            redraw();
             const near = function (objs, yaw, pad, pitch) { return function () { aim(boxOf(objs()), { yaw: yaw, pitch: pitch == null ? 0.2 : pitch, pad: pad }); }; };
             return [
                 { name: "all", cam: function () { aim(everything(), { yaw: 0.2, pitch: 0.14, pad: 1.05 }); } },
@@ -234,6 +253,9 @@
                 { name: "digicam", cam: near(function () { return one("digicam", 0); }, -0.4, 1.5) },
                 { name: "werlisa", cam: near(function () { return one("digicam", 1); }, 0.4, 1.5) },
                 { name: "polaroid", cam: near(function () { return one("polaroid"); }, 0.25, 1.4, 0.12) },
+                { name: "headphones", cam: near(function () { return one("headphones"); }, 0.4, 1.3, 0.22) },
+                { name: "clock", cam: near(function () { return one("clock"); }, -0.35, 1.6, 0.16) },
+                { name: "toycars", cam: near(function () { return one("toycar"); }, 0.3, 1.2, 0.2) },
                 { name: "divider", cam: near(function () { return one("label").concat(casesOnRow(0)); }, 0.45, 1.25, 0.16) },
             ];
         },
@@ -245,15 +267,89 @@
             const g = games(), b = books();
             set({
                 frame: "wall", wood: "birch",
-                shelves: [{ piles: [] }],
-                things: b.map(function (x) { return { kind: "book", shelf: 0, book: x }; })
-                    .concat(g.map(function (x) { return { kind: "game", shelf: 0, game: x }; })),
+                shelves: [{ piles: [["upright", g.slice(0, 5)], ["display", g.slice(5, 8)]] }],
+                things: b.map(function (x) { return { kind: "book", shelf: 0, book: x }; }),
             });
             return [
-                { name: "all", cam: function () { aim(boxOf(thingsOf("book").concat(thingsOf("game"))), { yaw: 0.3, pitch: 0.16, pad: 1.2 }); } },
+                { name: "all", cam: function () { aim(everything(), { yaw: 0.3, pitch: 0.16, pad: 1.15 }); } },
                 { name: "books", cam: function () { aim(boxOf(thingsOf("book")), { yaw: 0.45, pitch: 0.16, pad: 1.4 }); } },
-                { name: "games", cam: function () { aim(boxOf(thingsOf("game")), { yaw: -0.4, pitch: 0.16, pad: 1.3 }); } },
-                { name: "games-spines", cam: function () { aim(boxOf(thingsOf("game")), { yaw: 0.05, pitch: 0.06, pad: 1.2 }); } },
+                { name: "games", cam: function () { aim(boxOf(casesOf(0)), { yaw: -0.4, pitch: 0.16, pad: 1.4 }); } },
+                { name: "games-spines", cam: function () { aim(boxOf(casesOf(0)), { yaw: 0.05, pitch: 0.06, pad: 1.3 }); } },
+                { name: "games-display", cam: function () { aim(boxOf(casesOf(1)), { yaw: 0.2, pitch: 0.14, pad: 1.75, dx: -2 }); } },
+            ];
+        },
+    };
+
+    // One toy car, switching through every model there is
+    SCENES.toycar = {
+        setup: function () {
+            set({ frame: "wall", wood: "oak", width: 55, shelves: [{ piles: [["stacked", recs(30, 4)]] }], things: [{ kind: "toycar", shelf: 0, variant: 0 }, { kind: "clock", shelf: 0 }] });
+            const shots = [];
+            for (let n = 0; n < 5; n++) {
+                shots.push({
+                    name: (n + 1) + "", wait: 800,
+                    do: (function (n) { return function () { layout.things[0].variant = n; redraw(); }; })(n),
+                    cam: function () { aim(boxOf(one("toycar")), { yaw: 0.32, pitch: 0.18, pad: 1.45 }); },
+                });
+            }
+            return shots;
+        },
+    };
+
+    // Games bought in the store dropping onto the shelf, the app's own fall
+    SCENES.gamedrop = {
+        setup: function () {
+            const g = games();
+            set({ frame: "wall", wood: "walnut", width: 70, shelves: [{ piles: [["upright", recs(0, 6)]] }] });
+            const cam = function () { aim(everything(), { yaw: 0.3, pitch: 0.16, pad: 1.0 }); };
+            const buy = function () {
+                const bought = g.slice(0, 6);
+                owned = owned.concat(bought);
+                layout.shelves[0].piles.push({ style: "upright", records: bought.map(key) });
+                window.drawShelf3d(owned, bought);
+            };
+            return [
+                { name: "1-before", cam: function () { const T = C().THREE; aim(new T.Box3(new T.Vector3(-38, -2, -10), new T.Vector3(-4, 44, 10)), { yaw: 0.3, pitch: 0.14, pad: 0.95, fov: 22 }); } },
+                { name: "2-first", do: buy, tick: 48 },
+                { name: "3-falling", tick: 62 },
+                { name: "4-more", tick: 76 },
+                { name: "5-landed", tick: 180 },
+            ];
+        },
+    };
+
+    // A pile changing pose mid-way: the cases turning and rising into their new places
+    SCENES.restyle = {
+        setup: function () {
+            set({ frame: "wall", wood: "birch", width: 60, shelves: [{ piles: [["upright", recs(4, 7)]] }] });
+            const cam = function () { aim(boxOf(casesOnRow(0)), { yaw: 0.4, pitch: 0.2, pad: 1.7 }); };
+            const to = function (style) { return function () { layout.shelves[0].piles[0].style = style; redraw(); }; };
+            return [
+                { name: "1-upright", cam: cam, tick: 10 },
+                { name: "2-to-stacked", do: to("stacked"), cam: cam, tick: 18 },
+                { name: "3-stacked", tick: 70 },
+                { name: "4-to-fanned", do: to("fanned"), cam: cam, tick: 80 },
+                { name: "5-fanned", tick: 130 },
+                { name: "6-to-display", do: to("display"), cam: cam, tick: 140 },
+                { name: "7-display", tick: 190 },
+                { name: "8-to-racked", do: to("racked"), cam: cam, tick: 198 },
+                { name: "9-racked", tick: 250 },
+            ];
+        },
+    };
+
+    // The whole shelf against the black background
+    SCENES.dark = {
+        setup: function () {
+            HERO("wall", "walnut");
+            const dark = function (on) { const b = document.getElementById("toggle-dark"); if ((b.getAttribute("aria-pressed") === "true") !== on) b.click(); };
+            dark(true);
+            return [
+                { name: "front", cam: function () { aim(everything(), { yaw: 0.12, pitch: 0.1, pad: 1.15 }); } },
+                { name: "angle", cam: function () { aim(everything(), { yaw: -0.4, pitch: 0.18, pad: 1.1 }); } },
+                { name: "top-shelf", cam: function () { aim(boxOf(casesOnRow(0).concat(thingsOf("magazine"), thingsOf("polaroid"))), { yaw: 0.35, pitch: 0.1, pad: 1.15 }); } },
+                { name: "games", do: function () { dark(true); }, cam: function () { aim(boxOf(casesOnRow(1).concat(thingsOf("book"))), { yaw: -0.35, pitch: 0.12, pad: 1.25 }); } },
+                { name: "zz-reset", do: function () { dark(false); }, skip: true },
             ];
         },
     };
@@ -285,10 +381,10 @@
                 frame: "cubby", wood: "walnut",
                 shelves: [
                     { piles: [["upright", recs(0, 10)], ["leaning", recs(10, 4)]], door: "left", dividers: 1 },
-                    { piles: [], door: "left", dividers: 1 },
+                    { piles: [["stacked", g.slice(0, 4)]], door: "left", dividers: 1 },
                 ],
                 things: b.slice(0, 4).map(function (x) { return { kind: "book", shelf: 1, book: x }; })
-                    .concat(g.slice(0, 4).map(function (x) { return { kind: "game", shelf: 1, game: x }; }), [{ kind: "discman", shelf: 0 }]),
+                    .concat([{ kind: "discman", shelf: 0 }, { kind: "clock", shelf: 1 }]),
             });
             const cam = function () { aim(everything(), { yaw: 0.3, pitch: 0.14, pad: 1.1 }); };
             const slide = function () { layout.shelves[0].door = "right"; redraw(); };

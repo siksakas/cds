@@ -78,13 +78,14 @@ const names = process.argv.slice(2).length ? process.argv.slice(2) : all;
 fs.mkdirSync(OUT, { recursive: true });
 for (const name of names) {
     if (!all.includes(name)) { console.error("No scene called", name); continue; }
-    const shots = await page.evaluate((n) => { const list = window.SCENES[n].setup(); window.__shots = list; return list.map((s) => ({ name: s.name, tick: s.tick, wait: s.wait, ui: s.ui })); }, name);
+    const shots = await page.evaluate((n) => { const list = window.SCENES[n].setup(); window.__shots = list; return list.map((s) => ({ name: s.name, tick: s.tick, wait: s.wait, ui: s.ui, skip: s.skip })); }, name);
     await settle(3500);
     let at = 0;
     for (const [i, shot] of shots.entries()) {
         // shot: { name, tick (ticks after setup), ui (true: the whole page, menus and all) }
         await page.evaluate((i) => window.__beforeShot(window.__shots[i]), i);
         if (shot.wait) await settle(shot.wait);
+        if (shot.skip) continue; // a change only, no picture
         const goal = shot.tick || 0;
         if (goal > at) { await tick(goal - at); at = goal; }
         const file = path.join(OUT, name + "-" + shot.name + ".png");
