@@ -1244,6 +1244,106 @@ function slideFrom(old, x, y) {
 }
 const SLIDE_EASE = 0.14; // how much of the way it slides each frame
 
+// ---------- Changing a pile's style smoothly ----------
+
+// When a pile changes style (R), each case turns and moves from how it lay to how it lies now,
+// rising a little on the way so it doesn't cut through its neighbours. They go one after another.
+const STYLE_TIME = 0.28;  // seconds for one case (and a rack) to get there
+const STYLE_STAGGER = 0.015; // seconds between one case starting and the next
+const STYLE_ARC = 1.2;    // cm a case rises at the middle of its move
+const RACK_SLIDE = 9;     // cm out in front of the shelf a rack slides in from, and out to
+
+function easeInOut(t) {
+    t = Math.max(0, Math.min(1, t));
+    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
+const morphM = new THREE.Matrix4(), morphInv = new THREE.Matrix4();
+
+// Where `part` is relative to `holder`, as { p, q, s }
+function poseIn(holder, part) {
+    holder.updateMatrixWorld(true);
+    morphInv.copy(holder.matrixWorld).invert();
+    morphM.multiplyMatrices(morphInv, part.matrixWorld);
+    const pose = { p: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3() };
+    morphM.decompose(pose.p, pose.q, pose.s);
+    return pose;
+}
+
+// Start case `c` (just put in `holder`) moving from where it lay in its old holder, if that
+// was any different. k is its place in its pile, for the stagger.
+function startMorph(old, holder, c, k) {
+    if (reduceMotion || !old.c) return null;
+    // Still on its way from before? Start from where it is now
+    const from = poseIn(old.group, old.c);
+    const to = poseIn(holder, c);
+    if (from.p.distanceTo(to.p) < 0.05 && Math.abs(from.q.dot(to.q)) > 0.9995) return null;
+    // Where its parent (the holder, or a pivot in it) is relative to the holder, to turn a pose in
+    // the holder back into c's own position and rotation
+    morphInv.copy(holder.matrixWorld).invert();
+    const parentInv = new THREE.Matrix4().multiplyMatrices(morphInv, c.parent.matrixWorld).invert();
+    return {
+        from: from, to: to, parentInv: parentInv,
+        rest: { p: c.position.clone(), q: c.quaternion.clone(), s: c.scale.clone() },
+        start: performance.now() + Math.min(k * STYLE_STAGGER, 0.15) * 1000,
+    };
+}
+
+const stepP = new THREE.Vector3(), stepQ = new THREE.Quaternion(), stepS = new THREE.Vector3();
+function stepMorph(entry, now) {
+    const m = entry.morph, c = entry.c;
+    const t = (now - m.start) / (STYLE_TIME * 1000);
+    if (t >= 1) {
+        c.position.copy(m.rest.p);
+        c.quaternion.copy(m.rest.q);
+        c.scale.copy(m.rest.s);
+        entry.morph = null;
+        return;
+    }
+    const e = easeInOut(t);
+    stepP.lerpVectors(m.from.p, m.to.p, e);
+    stepP.y += Math.sin(Math.PI * e) * STYLE_ARC;
+    stepQ.slerpQuaternions(m.from.q, m.to.q, e);
+    stepS.lerpVectors(m.from.s, m.to.s, e);
+    morphM.compose(stepP, stepQ, stepS).premultiply(m.parentInv);
+    morphM.decompose(c.position, c.quaternion, c.scale);
+}
+
+// Racks sliding out, after their pile left them: { rack, start, from }
+let leavingRacks = [];
+
+// How far out in front a rack sliding in is right now (0 once it's in)
+function rackOffset(info) {
+    if (!info.rackSlide) return info.rack ? info.rack.position.z : 0;
+    return RACK_SLIDE * (1 - easeInOut((performance.now() - info.rackSlide.start) / (STYLE_TIME * 1000)));
+}
+
+// A rack fades by itself: give it its own copy of the metal while it does
+function fadeable(rack) {
+    rack.traverse(function (part) {
+        if (part.isMesh && part.material === rackMetal) {
+            part.material = rackMetal.clone();
+            part.material.transparent = true;
+        }
+    });
+}
+function setFade(rack, opacity) {
+    rack.traverse(function (part) {
+        if (part.isMesh && part.material !== rackMetal) {
+            part.material.opacity = opacity;
+            part.material.depthWrite = opacity > 0.99;
+        }
+    });
+}
+function unfade(rack) {
+    rack.traverse(function (part) {
+        if (part.isMesh && part.material !== rackMetal) {
+            part.material.dispose();
+            part.material = rackMetal;
+        }
+    });
+}
+
 // A "racked" pile stands in a black wire rack, tipped back so the spines look up at you a
 // little. The rack is built to fit the pile (makeRack): a frame at each end and one about every
 // RACK_BAY cases, joined by rails, so it grows and shrinks with what's in it.
@@ -1874,6 +1974,7 @@ function drawShelf3d(items, justBought) {
     world.clear();
     const before = cases; // so a case that's still there keeps how far it's lifted and pulled out
     const thingsBefore = things; // ...and so it and things can slide from where they were
+    const pilesBefore = piles; // ...and so a rack can slide in or out when a pile changes style
     cases = [];
     things = [];
     shelves = [];
@@ -1957,11 +2058,14 @@ function drawShelf3d(items, justBought) {
         }
         // Was it somewhere else? Then it starts there and slides over (see slideFrom)
         const slide = old && !drop ? slideFrom(old, x, shelfY) : { x: 0, y: 0 };
+        // Its pile changed shape (upright to stacked, say)? Then it turns and moves from how it
+        // lay before, the cases one after another, left to right
+        const morph = old && !drop ? startMorph(old, holder, c, pileInfo.parts.length) : null;
         cases[index] = {
-            group: holder, index: index, record: record, size: size, pile: pileInfo, flat: flat,
+            group: holder, c: c, index: index, record: record, size: size, pile: pileInfo, flat: flat,
             restX: x, restY: shelfY, restZ: restZ, box: box,
             lift: old ? old.lift : 0, pull: old ? old.pull : 0, drop: drop, dropAt: dropAt,
-            slideX: slide.x, slideY: slide.y,
+            slideX: slide.x, slideY: slide.y, morph: morph,
         };
         pileInfo.parts.push(cases[index]);
     }
@@ -2011,6 +2115,12 @@ function drawShelf3d(items, justBought) {
                 rack.position.set(x, shelfY, 0);
                 world.add(rack);
                 pileInfo.rack = rack;
+                // Just turned into a racked pile? The rack slides in under it
+                const was = pilesBefore.find(function (b) { return b.pile === pile; });
+                const sliding = was && was.rack && was.rackSlide;
+                if (sliding) pileInfo.rackSlide = sliding; // still on its way in: carry on
+                else if (was && !was.rack && !reduceMotion) pileInfo.rackSlide = { start: performance.now() };
+                if (pileInfo.rackSlide) fadeable(rack);
             }
             indexes.forEach(function (index, k) {
                 const spot = shape.spots[k];
@@ -2024,6 +2134,17 @@ function drawShelf3d(items, justBought) {
         });
         rowEnds[row] = furthest;
     });
+
+    // A pile that came out of its rack leaves the rack behind for a moment: it slides out and away
+    for (const b of pilesBefore) {
+        if (!b.rack) continue;
+        const now = piles.find(function (p) { return p.pile === b.pile; });
+        if (now && now.rack) continue;
+        if (reduceMotion) continue;
+        fadeable(b.rack);
+        leavingRacks.push({ rack: b.rack, start: performance.now(), from: rackOffset(b) });
+    }
+    for (const l of leavingRacks) world.add(l.rack);
 
     // Tops you can put a gadget on: CDs lying flat (stacked or fanned), and magazine piles
     // (added below, once they're placed). Each is { row, left, right, top }, top above the plank.
@@ -2354,6 +2475,7 @@ renderer.setAnimationLoop(function () {
         c.group.position.x = c.restX + c.slideX + (held ? dragging.dx : 0);
         c.group.position.y = c.restY + c.slideY + c.lift + c.drop + (held ? dragging.dy : 0);
         c.group.position.z = c.restZ + c.pull;
+        if (c.morph) stepMorph(c, now);
     }
 
     // A rack goes where its pile goes when the pile slides along or is carried as a whole
@@ -2366,6 +2488,29 @@ renderer.setAnimationLoop(function () {
         });
         p.rack.position.x = p.left + c.slideX + (carried ? dragging.dx : 0);
         p.rack.position.y = c.restY + c.slideY + (carried ? dragging.dy : 0);
+        if (p.rackSlide) {
+            // Sliding in: from out in front, faint, back to the wall, solid
+            const e = easeInOut((now - p.rackSlide.start) / (STYLE_TIME * 1000));
+            p.rack.position.z = rackOffset(p);
+            setFade(p.rack, e);
+            if (e >= 1) {
+                p.rackSlide = null;
+                p.rack.position.z = 0;
+                unfade(p.rack);
+            }
+        }
+    }
+    // Racks left behind slide out toward you and fade away
+    for (let i = leavingRacks.length - 1; i >= 0; i--) {
+        const l = leavingRacks[i];
+        const e = easeInOut((now - l.start) / (STYLE_TIME * 1000));
+        l.rack.position.z = l.from + (RACK_SLIDE - l.from) * e;
+        setFade(l.rack, 1 - e);
+        if (e >= 1) {
+            world.remove(l.rack);
+            l.rack.traverse(function (part) { if (part.isMesh && part.material !== rackMetal) part.material.dispose(); });
+            leavingRacks.splice(i, 1);
+        }
     }
 
     // Things move the same way: up when you point at them, out when they're picked.
@@ -2958,48 +3103,19 @@ function restylePicked(to) {
     // moved sits just after the CDs, so without this it would follow them around.)
     for (const p of piles) p.pile.x = p.left - shelfMin;
     for (const t of things) t.thing.x = t.left - shelfMin;
-    list.sort(function (a, b) {
-        return a.left - b.left; // left to right, so each push is measured from where things are by then
-    });
+    // Each pile changes shape where it stands: its middle stays put, and nothing else moves
+    // (a wider pile may overlap its neighbours, like a pile you've dragged onto another).
+    // The shelf keeps its length: the pile only shifts if it would run off an end.
+    const room = shelfMax - shelfMin;
     for (const info of list) {
         const pile = info.pile;
-        const count = pile.records.length;
-        const oldLeft = pile.x;
-        const oldRight = oldLeft + pileWidth(pile.style, pile.records);
+        const middle = pile.x + pileWidth(pile.style, pile.records) / 2;
         const width = pileWidth(style, pile.records);
-        // Whatever is to its left on this shelf (or the shelf's end) is as far left as it can go,
-        // keeping the gap it had
-        let limit = 0;
-        for (const p of piles) {
-            if (p.row !== info.row || p.pile === pile) continue;
-            const right = p.pile.x + pileWidth(p.pile.style, p.pile.records);
-            if (right <= oldLeft + 0.01) limit = Math.max(limit, right + Math.min(PILE_GAP, oldLeft - right));
-        }
-        for (const t of things) {
-            if (t.row !== info.row) continue;
-            const right = t.thing.x + kindOf(t.thing).size;
-            if (right <= oldLeft + 0.01) limit = Math.max(limit, right + Math.min(PILE_GAP, oldLeft - right));
-        }
-        // A stack and a row aren't the same width: keep the pile's middle where it was, so it
-        // changes shape in place instead of seeming to slide along, unless that would run it into
-        // what's on its left
         pile.style = style;
-        pile.x = Math.max(limit, (oldLeft + oldRight) / 2 - width / 2);
-        // If it's wider now, push what's to its right along by the difference, so nothing ends up
-        // inside it
-        const push = pile.x + width - oldRight;
-        if (push > 0) {
-            for (const p of piles) {
-                if (p.row === info.row && p.pile !== pile && p.pile.x >= oldRight - 0.01) p.pile.x += push;
-            }
-            for (const t of things) {
-                if (t.row === info.row && t.thing.x >= oldRight - 0.01) t.thing.x += push;
-            }
-        }
+        pile.x = Math.max(0, Math.min(middle - width / 2, room - width));
     }
-    holdShelfLength();
+    if (typeof layout.width !== "number") layout.width = shelfLength; // don't let it fit itself to the new shapes
     renderShelf([]); // shelf.js: saves and draws again (the same CDs stay picked)
-    showWidth(); // shelf.js: the shelf may be longer now
 }
 
 // After piles change size where they stand (R and S), keep the shelves as long as they are.
