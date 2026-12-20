@@ -59,11 +59,19 @@ const LIP_D = 1.2;
 const ROW_GAP = 27;     // from one shelf to the one below
 
 const LIFT = 3.2;       // how far a case rises when you point at it
-const PULL = 7;         // how far a picked case slides out toward you
-const PICK_RISE = 2.5;  // how far a picked magazine (or pile of them) rises, instead of sliding out
 const DROP = 22;        // how high a newly bought case falls from
 const DROP_WAIT = 100;  // ms after closing the card before the first new case falls
 const DROP_EACH = 160;  // ms between one new case falling and the next
+
+// shelf.js: a thing you've just added comes onto the shelf. A magazine or pile falls onto it,
+// like a new CD; anything else (the discman, say) slides back into place from in front.
+const SLIDE_IN = 8;        // how far in front of the shelf a new thing starts
+const SLIDE_IN_EASE = 0.08; // how much of the way back it slides each frame (slower than a pull)
+const THING_DROP = 10;     // how high a new magazine or pile falls from (lower than a new CD)
+const thingsToBringIn = new WeakSet();
+window.bringThingIn = function (thing) {
+    thingsToBringIn.add(thing);
+};
 
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -1686,6 +1694,20 @@ function pastWalls(left, width, walls) {
     }
     return left;
 }
+
+// Where things you've moved sit on shelf `row`, as walls (with a THING_GAP either side) for
+// pastWalls, so a thing that lines up after the CDs goes past them instead of into them.
+// `origin` is where thing.x counts from. Added to `walls` and sorted left to right.
+function movedThingWalls(row, origin, walls) {
+    const out = (walls || []).slice();
+    for (const thing of layout.things) {
+        if (thing.shelf !== row || typeof thing.x !== "number") continue;
+        const width = thingWidths.get(thing) || kindOf(thing).size;
+        const left = origin + thing.x;
+        out.push([left - THING_GAP, left + width + THING_GAP]);
+    }
+    return out.sort(function (a, b) { return a[0] - b[0]; });
+}
 function frameType() {
     return (layout.frame && layout.frame.type) || "wall";
 }
@@ -1776,6 +1798,23 @@ window.shelfForNewThing = function (thing) {
     return found;
 };
 
+// shelf.js: a thing you add goes on shelf `start` if there's room for it there, or else on the
+// next shelf down that has room (round to the top if need be). No room anywhere: `start`.
+window.shelfWithRoomFrom = function (thing, start) {
+    const n = layout.shelves.length;
+    let found = start;
+    for (let i = 0; i < n; i++) {
+        const row = (start + i) % n;
+        thing.shelf = row; // try it there
+        if (rowHasRoom(row)) {
+            found = row;
+            break;
+        }
+    }
+    thing.shelf = found;
+    return found;
+};
+
 // Does everything on shelf `row` fit without the shelves getting longer? A shelf you've set the
 // width of is measured the way Fit measures (rowTight), so a shelf Fit made exactly full counts
 // as full, not over. One that fits itself to what's on it is measured the way it sizes itself.
@@ -1824,7 +1863,7 @@ function rowTight(row) {
         if (typeof thing.x === "number") {
             left = Math.max(0, thing.x);
         } else {
-            left = end === null ? 0 : end + THING_GAP;
+            left = pastWalls(end === null ? 0 : end + THING_GAP, width, movedThingWalls(row, 0));
             end = left + width;
         }
         furthest = Math.max(furthest, left + width);
@@ -2158,6 +2197,10 @@ function drawShelf3d(items, justBought) {
     // Things go where you've moved them (thing.x, from firstX, like a pile's x), or else in a
     // row just right of the CDs on their shelf (shelf.js keeps which shelf in layout.things)
     // Gadgets go last, so the magazine piles they might rest on are already placed
+    // Things you've moved, as walls the others line up past (see movedThingWalls)
+    const thingWalls = layout.shelves.map(function (shelf, row) {
+        return movedThingWalls(row, firstX, walls[row]);
+    });
     const order = layout.things.map(function (thing, t) { return t; });
     order.sort(function (a, b) { return canPerch(layout.things[a]) - canPerch(layout.things[b]); });
     order.forEach(function (t) {
@@ -2208,7 +2251,7 @@ function drawShelf3d(items, justBought) {
         const box = new THREE.Box3().setFromObject(holder);
         const width = box.max.x - box.min.x;
         thingWidths.set(thing, width); // for tightLength
-        let left = pastWalls(rowEnds[row] - PILE_GAP + THING_GAP, width, walls[row]);
+        let left = pastWalls(rowEnds[row] - PILE_GAP + THING_GAP, width, thingWalls[row]);
         if (typeof thing.x === "number") left = firstX + thing.x;
         else rowEnds[row] = left + width + PILE_GAP; // the next unmoved thing goes after this one
         left = Math.max(firstX, Math.min(left, lastX - width));
@@ -2231,11 +2274,22 @@ function drawShelf3d(items, justBought) {
         const old = thingsBefore.find(function (e) {
             return e.thing === thing;
         });
-        const slide = old ? slideFrom(old, holder.position.x, y) : { x: 0, y: 0 };
+        // Just added? A magazine or pile starts up in the air and falls into place; anything
+        // else starts in front of the shelf and slides back. Drawn again on the way: keep going.
+        let drop = old && old.drop > 0.01 ? old.drop : 0;
+        let enter = old && old.enter > 0.01 ? old.enter : 0;
+        if (thingsToBringIn.has(thing)) {
+            thingsToBringIn.delete(thing);
+            if (!reduceMotion) {
+                if (thing.kind === "magazine" || thing.kind === "pile") drop = THING_DROP;
+                else enter = SLIDE_IN;
+            }
+        }
+        const slide = old && !drop ? slideFrom(old, holder.position.x, y) : { x: 0, y: 0 };
         const entry = {
             group: holder, index: t, thing: thing, row: row,
             restX: holder.position.x, restY: y, restZ: z, lift: old ? old.lift : 0, pull: old ? old.pull : 0,
-            slideX: slide.x, slideY: slide.y,
+            drop: drop, enter: enter, slideX: slide.x, slideY: slide.y,
             left: left, width: width, min: firstX, max: lastX,
             box: new THREE.Box3().setFromObject(holder),
         };
@@ -2456,8 +2510,7 @@ renderer.setAnimationLoop(function () {
         const pointed = c === hovered || (editing && pickMode === "pile" && hovered && c.pile === hovered.pile);
         let liftGoal = pointed && !c.flat ? LIFT : 0;
         if (held) liftGoal = 1.2; // what you're moving is held up a little
-        let pullGoal = editing && picked.includes(c.index) ? PULL : 0;
-        if (pointed && c.flat) pullGoal = Math.max(pullGoal, 3);
+        const pullGoal = pointed && c.flat ? 3 : 0;
 
         // Move a fifth of the way there each frame: quick at first, then slowing down
         if (reduceMotion) {
@@ -2515,28 +2568,28 @@ renderer.setAnimationLoop(function () {
         }
     }
 
-    // Things move the same way: up when you point at them, out when they're picked.
-    // Magazines lean on the lip, so a picked one rises a little instead of sliding out.
+    // Things move the same way: up when you point at them. Picking one doesn't move it,
+    // and in edit mode magazines (or piles of them) stay down even when you point at them.
     for (const t of things) {
         const held = dragging && dragging.moved && dragging.parts.includes(t);
-        const isPicked = editing && pickedThings.includes(t.index);
         const isMagazine = t.thing.kind === "magazine" || t.thing.kind === "pile";
-        let liftGoal = t === hoveredThing ? 1.5 : 0;
-        if (isPicked && isMagazine) liftGoal = Math.max(liftGoal, PICK_RISE);
+        let liftGoal = t === hoveredThing && !(editing && isMagazine) ? 1.5 : 0;
         if (held) liftGoal = 1.2;
-        const pullGoal = isPicked && !isMagazine ? PULL : 0;
+        const pullGoal = 0;
         if (reduceMotion) {
             t.lift = liftGoal;
             t.pull = pullGoal;
         } else {
             t.lift += (liftGoal - t.lift) * 0.2;
             t.pull += (pullGoal - t.pull) * 0.2;
+            t.drop *= 0.88;
+            t.enter -= t.enter * SLIDE_IN_EASE;
         }
         t.slideX -= t.slideX * SLIDE_EASE;
         t.slideY -= t.slideY * SLIDE_EASE;
         t.group.position.x = t.restX + t.slideX + (held ? dragging.dx : 0);
-        t.group.position.y = t.restY + t.slideY + t.lift + (held ? dragging.dy : 0);
-        t.group.position.z = t.restZ + t.pull;
+        t.group.position.y = t.restY + t.slideY + t.lift + t.drop + (held ? dragging.dy : 0);
+        t.group.position.z = t.restZ + t.pull + t.enter;
     }
 
     // Doors glide to the half they're going to, and go faint while editing
