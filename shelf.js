@@ -414,7 +414,7 @@ function renderShelf(justBought) {
 // ---------- Editing ----------
 
 function setEditing(on) {
-    if (visiting && on) return; // someone else's shelf can only be looked at
+    if (on && (visiting || homeEl.classList.contains("replaying"))) return;
     // shelves.js: one panel at a time (it loads after this file, so it may not be there yet)
     if (typeof closeShelvesPanel === "function") closeShelvesPanel();
     editing = on;

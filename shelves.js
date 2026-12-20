@@ -331,11 +331,8 @@ const homeTitleEl = document.getElementById("home-title");
 const visitNoteEl = document.getElementById("visit-note");
 const keepSharedButton = document.getElementById("keep-shared");
 
-function sharedShelfTitle(data) {
-    const owner = typeof data.owner === "string" ? data.owner.trim() : "";
-    if (owner) return owner + "\u2019s shelf";
-    if (typeof data.name === "string" && data.name.trim()) return data.name.trim();
-    return "A shared shelf";
+function sharedName(value) {
+    return typeof value === "string" ? value.trim().slice(0, NAME_LENGTH) : "";
 }
 
 function visitShelf(data) {
@@ -347,9 +344,12 @@ function visitShelf(data) {
     owned = Array.isArray(data.owned) ? data.owned : [];
     layout = copy;
     homeEl.classList.add("visiting");
-    homeTitleEl.textContent = sharedShelfTitle(data);
-    const name = typeof data.name === "string" ? data.name.trim() : "";
-    visitNoteEl.textContent = data.owner && name ? name : "";
+    // Only use the name shared with the shelf. The signed-in account belongs to the visitor.
+    const owner = sharedName(data.owner) || sharedName(data.username);
+    const name = sharedName(data.name);
+    const title = name === "My shelf" ? "" : name;
+    homeTitleEl.textContent = owner ? owner + "’s shelf" : title || "Shared shelf";
+    visitNoteEl.textContent = owner ? title : "";
     visitNoteEl.hidden = !visitNoteEl.textContent;
     keepSharedButton.hidden = false;
     renderShelf([]);
