@@ -170,11 +170,16 @@ const caseAt = (i, dy = 0) => async (page) => {
     if (!spot) throw new Error("no case " + i);
     return { x: spot.x, y: spot.y + dy };
 };
-const resultTile = (i) => `#results > *:nth-child(${i + 1})`;
+// Search results scroll inside the add card. Bring each row into view before aiming.
+const resultRow = (i) => async (page) => {
+    const selector = `#results > *:nth-child(${i + 1})`;
+    await page.locator(selector).evaluate((row) => row.scrollIntoView({ block: "nearest" }));
+    return centre(page, selector);
+};
 
 const TAKES = {
-    // The whole session: empty shelf → record store → search "city pop" → six into the basket →
-    // check out → they drop onto the shelf → edit: split three off leaning, lay three flat
+    // The whole session: empty shelf → record store → search "city pop" → select six CDs →
+    // add → they drop onto the shelf → edit: split three off leaning, lay three flat
     "u-session": {
         frames: 760,
         start: EMPTY,
@@ -182,19 +187,19 @@ const TAKES = {
         script(s) {
             s.move(14, 26, "#record-store");
             s.click(46);
-            // The store slides in (0.6 s)
+            // The search card opens
             s.move(72, 22, "#search-input");
             s.click(96);
             s.type(104, "city pop", 4);
             s.key(140, "Enter");
             s.run(141, async (page) => { await page.waitForFunction(() => document.querySelectorAll("#results > *").length >= 20, null, { polling: 50 }); await waitImages(page); });
-            // Six into the basket, faster and faster
+            // Select six, faster and faster
             // (each click lets go 3 frames after it presses, before the pointer moves on)
             const gaps = [30, 24, 20, 17, 15, 14];
             let f = 160;
             BUY.forEach((i, n) => {
                 const d = gaps[n] - 7;
-                s.move(f, d, resultTile(i));
+                s.move(f, d, resultRow(i));
                 s.click(f + d + 1);
                 f += gaps[n];
             });

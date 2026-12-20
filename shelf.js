@@ -1,4 +1,4 @@
-// Home: your shelf. After checking out, the records from your basket go up on it.
+// Your shelf of CDs, games, books and other objects.
 // shelf3d.js draws the shelf in 3D. This file keeps track of what's on it, handles
 // editing, and keeps a hidden list of buttons (one per record) for keyboards and screen readers.
 
@@ -52,7 +52,8 @@ const woodButtonsEl = document.getElementById("wood-buttons");
 const dividerPickerEl = document.getElementById("divider-picker");
 const dividerCountEl = document.getElementById("divider-count");
 
-// Everything on the shelf: your records
+// CDs and games share piles. Books live in layout.things.
+let owned = JSON.parse(localStorage.getItem("dig_owned") || "[]");
 function shelfItems() {
     return owned;
 }
@@ -85,6 +86,21 @@ const THINGS = [
             // Werlisa facing back and to the right, at an angle
             { title: "Digital camera", file: "models/digital_camera.glb", turn: Math.PI },
             { title: "Werlisa PX2310", file: "models/werlisa_px2310.glb", size: 12, turn: -Math.PI * 0.75 },
+        ],
+    },
+    // Folded portable headphones, lying on their side with an ear cup facing you
+    { kind: "headphones", label: "headphones", model: "models/headphones.glb", size: 17 },
+    // A small black travel alarm clock, standing with its screen facing you
+    { kind: "clock", label: "alarm clock", model: "models/alarm_clock.glb", size: 11 },
+    // Die-cast toy cars, side on, nose to the left. Pick one to switch between them.
+    {
+        kind: "toycar", label: "toy car", size: 8,
+        models: [
+            { title: "Cream city car", file: "models/car_cream.glb", size: 7 },
+            { title: "Red sports car", file: "models/car_red.glb" },
+            { title: "Camper van", file: "models/car_van.glb", size: 7.5 },
+            { title: "Police car", file: "models/car_police.glb", size: 8.5 },
+            { title: "Pickup truck", file: "models/car_pickup.glb" },
         ],
     },
     // No model either: shelf3d.js draws it. It shows a photo you choose (thing.photo, a small
@@ -125,7 +141,7 @@ function addMagazineCover(found) {
     return MAGAZINES.length - 1;
 }
 
-// The books on your shelf (bought in the book store, book.js)
+// The books on your shelf
 function shelfBooks() {
     if (!layout || !Array.isArray(layout.things)) return [];
     return layout.things.filter(function (thing) {
@@ -135,25 +151,16 @@ function shelfBooks() {
     });
 }
 
-// The games on your shelf (bought in the game store, games.js)
-function shelfGames() {
-    if (!layout || !Array.isArray(layout.things)) return [];
-    return layout.things.filter(function (thing) {
-        return thing.kind === "game";
-    }).map(function (thing) {
-        return thing.game;
-    });
+// A game (from games.js) among your records: games stand in piles alongside the CDs
+function isGame(record) {
+    return !!record && record.kind === "game";
 }
 
-// Put games you've bought on the shelf, the same way as books
-function shelveGames(games) {
-    tidyLayout();
-    for (const game of games) {
-        const thing = { kind: "game", shelf: 0, game: game };
-        if (window.shelfForNewThing) thing.shelf = shelfForNewThing(thing);
-        layout.things.push(thing);
-    }
-    saveLayout();
+// New cases drop into piles, grouped by kind in tidyLayout.
+function shelveCases(records) {
+    owned = owned.concat(records);
+    localStorage.setItem("dig_owned", JSON.stringify(owned));
+    renderShelf(records);
 }
 
 // Put books you've bought on the first shelf, after the CDs (or, if that's full, the first one
@@ -165,7 +172,7 @@ function shelveBooks(books) {
         if (window.shelfForNewThing) thing.shelf = shelfForNewThing(thing);
         layout.things.push(thing);
     }
-    saveLayout();
+    renderShelf([]);
 }
 
 // The kind of thing (from THINGS) that a thing on the shelf is
@@ -197,10 +204,13 @@ function setPickMode(mode) {
 // ---------- How the shelves are arranged ----------
 //
 // `layout` is a list of shelves, top to bottom. Each shelf holds piles, left to right, and
-// each pile holds records in one of three styles:
+// each pile holds records (CDs, and games from games.js) in one of these styles:
 //   "upright"  standing side by side, spines out
 //   "leaning"  standing side by side, with the last one leaning against the rest
+//   "slanted"  the whole row tipped over together, each resting on the one before
 //   "stacked"  lying flat, one on top of the other
+//   "fanned"   a stack, each one turned a little further round, like a hand of cards
+//   "display"  face out: covers toward you, each in front of and a bit right of the last
 //   "racked"   standing in a wire rack, tipped back (the rack is built to fit, see shelf3d.js)
 // Records are named by recordKey(), so the layout survives a reload. shelf3d.js draws it.
 //
@@ -217,8 +227,11 @@ function setPickMode(mode) {
 // `layout.frame` is what the shelves are built from: { type: "cubby", wood: "walnut" } (see
 // FRAME_TYPES and WOODS). In a bookcase, each shelf can have `dividers`: how many upright
 // boards split it up, evenly spaced.
+//
+// Any shelf can have a sliding glass `door`: "left" or "right", the half it covers (shelf3d.js
+// draws it, and slides it across when you click it).
 
-const PILE_STYLES = ["upright", "leaning", "stacked", "racked"];
+const PILE_STYLES = ["upright", "leaning", "slanted", "stacked", "fanned", "display", "racked"];
 
 let layout = null;
 try {
@@ -232,6 +245,7 @@ let visiting = null;
 let targetShelf = 0; // the shelf new piles go on (shelf3d.js highlights it while editing)
 
 function recordKey(record) {
+    if (isGame(record)) return "game|" + record.id; // shelf3d.js knows a game case by this
     return record.title + "|" + record.artist;
 }
 
@@ -249,6 +263,27 @@ function tidyLayout() {
     if (!layout || !Array.isArray(layout.shelves) || layout.shelves.length === 0) {
         layout = { shelves: [{ piles: [] }] };
     }
+    // Games used to be things on the shelf, each on its own. Now they're records, in piles:
+    // move each shelf's games into an upright pile of their own there, where the first was.
+    if (Array.isArray(layout.things) && layout.things.some(function (t) { return t.kind === "game" && t.game; })) {
+        const games = {}; // shelf -> its pile of games
+        layout.things = layout.things.filter(function (thing) {
+            if (thing.kind !== "game") return true;
+            if (!thing.game) return false;
+            const game = Object.assign({ kind: "game" }, thing.game);
+            if (!owned.some(function (o) { return recordKey(o) === recordKey(game); })) owned.push(game);
+            const row = Math.min(thing.shelf || 0, layout.shelves.length - 1);
+            if (!games[row]) {
+                games[row] = { style: "upright", records: [] };
+                if (typeof thing.x === "number") games[row].x = thing.x;
+                layout.shelves[row].piles.push(games[row]);
+            }
+            games[row].records.push(recordKey(game));
+            return false;
+        });
+        localStorage.setItem("dig_owned", JSON.stringify(owned));
+    }
+
     const ownedKeys = owned.map(recordKey);
     const placed = new Set();
     for (const shelf of layout.shelves) {
@@ -268,20 +303,24 @@ function tidyLayout() {
     const newOnes = ownedKeys.filter(function (key) {
         return !placed.has(key);
     });
-    if (newOnes.length) {
+    // New CDs and new games each go in their own pile: games don't join a pile of CDs
+    const isGameKey = function (key) { return key.startsWith("game|"); };
+    for (const group of [newOnes.filter(function (k) { return !isGameKey(k); }), newOnes.filter(isGameKey)]) {
+        if (!group.length) continue;
         // The top shelf, unless it's full and a shelf below has room (shelf3d.js decides;
         // it isn't loaded yet on the very first draw, so then it's the top one)
-        const row = window.shelfForNew ? shelfForNew({ style: "upright", records: newOnes }) : 0;
+        const row = window.shelfForNew ? shelfForNew({ style: "upright", records: group }) : 0;
         const first = layout.shelves[row];
-        // Join the last pile only if it's an upright one that was never moved (so it's at the
-        // end already). Otherwise they start a pile of their own, which shelf3d.js puts in
-        // the first open space from the left.
+        // Join the last pile only if it's an upright one of the same kind that was never moved
+        // (so it's at the end already). Otherwise they start a pile of their own, which
+        // shelf3d.js puts in the first open space from the left.
         let pile = first.piles[first.piles.length - 1];
-        if (!pile || pile.style !== "upright" || typeof pile.x === "number") {
+        const sameKind = pile && pile.records.length && isGameKey(pile.records[0]) === isGameKey(group[0]);
+        if (!pile || pile.style !== "upright" || typeof pile.x === "number" || !sameKind) {
             pile = { style: "upright", records: [] };
             first.piles.push(pile);
         }
-        pile.records = pile.records.concat(newOnes);
+        pile.records = pile.records.concat(group);
     }
 
     // Forget things whose shelf is gone, or whose kind doesn't exist any more
@@ -301,43 +340,11 @@ function tidyLayout() {
         const n = Math.round(Number(shelf.dividers) || 0);
         if (n > 0) shelf.dividers = Math.min(n, MAX_DIVIDERS);
         else delete shelf.dividers;
+        if (shelf.door !== "left" && shelf.door !== "right") delete shelf.door;
     }
 
     targetShelf = Math.min(targetShelf, layout.shelves.length - 1);
     saveLayout();
-}
-
-// ---------- Moving between the store and home ----------
-
-function checkout() {
-    const bought = saved;
-    owned = owned.concat(bought);
-    saved = [];
-    localStorage.setItem("dig_owned", JSON.stringify(owned));
-    localStorage.removeItem("dig_saved");
-    renderSaved(false);
-    goHome(bought);
-}
-
-// `justBought` records drop onto the shelf when you arrive
-function goHome(justBought) {
-    // The store slides away to the left (dig.css), uncovering the shelf underneath
-    document.body.classList.add("at-home");
-    homeEl.hidden = false;
-    homeEl.inert = false;
-    setEditing(false);
-    renderShelf(justBought || []);
-    document.getElementById("home-title").focus();
-}
-
-function leaveHome() {
-    setEditing(false);
-    stopPlayer(); // player.js: the player lives on the shelf, so the music stops too
-    // The store slides back in over the shelf. The shelf is made inert while it's
-    // covered, so Tab and screen readers skip it.
-    document.body.classList.remove("at-home");
-    homeEl.inert = true;
-    goHomeButton.focus();
 }
 
 // ---------- Drawing the shelf ----------
@@ -352,11 +359,11 @@ function renderShelf(justBought) {
         const button = document.createElement("button");
         button.type = "button";
         button.classList.add("shelf-record");
-        button.textContent = items[i].title + " by " + (items[i].artist || items[i].author);
+        button.textContent = items[i].title + (isGame(items[i]) ? " (" + gameLine(items[i]) + ")" : " by " + (items[i].artist || items[i].author));
         button.setAttribute("aria-pressed", "false");
         button.addEventListener("click", function () {
             if (editing) togglePick(i);
-            else playRecord(owned[i]); // player.js
+            else if (window.openCase) openCase(items[i]); // shelf3d.js
         });
         // While editing, the left and right arrows slide this record's pile along the shelf
         button.addEventListener("keydown", function (event) {
@@ -530,6 +537,22 @@ function dividerCount() {
     return layout.shelves[targetShelf].dividers || 0;
 }
 
+// Give the chosen shelf a glass door on its left or right half, or take it away ("")
+const doorButtons = document.querySelectorAll("[data-door]");
+function setDoor(side) {
+    const shelf = layout.shelves[targetShelf];
+    if (side) shelf.door = side;
+    else delete shelf.door;
+    saveLayout();
+    renderShelf([]);
+    showPicked();
+}
+for (const button of doorButtons) {
+    button.addEventListener("click", function () {
+        setDoor(button.dataset.door);
+    });
+}
+
 for (const kind of FRAME_TYPES) {
     const button = document.createElement("button");
     button.type = "button";
@@ -574,6 +597,10 @@ function showFrame() {
     for (const button of woodButtonsEl.children) {
         button.setAttribute("aria-pressed", String(button.dataset.wood === ((layout.frame && layout.frame.wood) || "white")));
         button.disabled = !kind.wood;
+    }
+    const door = layout.shelves[targetShelf].door || "";
+    for (const button of doorButtons) {
+        button.setAttribute("aria-pressed", String(button.dataset.door === door));
     }
     dividerPickerEl.hidden = !kind.dividers;
     const n = dividerCount();
@@ -725,8 +752,9 @@ function addThing(kind) {
     if (kind.one) {
         for (const thing of layout.things) {
             if (thing.kind === kind.kind) {
-                thing.shelf = targetShelf;
                 delete thing.x; // goes after the CDs on its new shelf
+                // On the chosen shelf, or the next one with room if that's full (shelf3d.js)
+                thing.shelf = window.shelfWithRoomFrom ? shelfWithRoomFrom(thing, targetShelf) : targetShelf;
                 moved = true;
             }
         }
@@ -737,6 +765,10 @@ function addThing(kind) {
         else if (kind.kind === "magazine" || kind.kind === "pile") thing.cover = 0; // the first cover
         else if (kind.kind === "label") thing.label = "";
         layout.things.push(thing);
+        // On the chosen shelf, or the next one with room if that's full (shelf3d.js)
+        if (window.shelfWithRoomFrom) shelfWithRoomFrom(thing, targetShelf);
+        // The new one comes onto the shelf: falls on, or slides in from the front (shelf3d.js)
+        if (window.bringThingIn) bringThingIn(thing);
         // A divider with CDs picked goes just before the first of them (shelf3d.js makes room)
         if (kind.kind === "label" && picked.length && window.slotDividerBeforePicked) {
             slotDividerBeforePicked(thing);
@@ -1043,24 +1075,18 @@ function removePicked() {
     });
     saveLayout();
     // Took the playing record off the shelf? Then it stops
-    if (nowPlaying && !onShelf(nowPlaying)) stopPlayer();
+    if (nowPlaying && !owned.includes(nowPlaying)) stopPlayer();
     // Stay in editing, with nothing picked
     picked = [];
     pickedThings = [];
     renderShelf([]);
     showPicked();
-    renderSaved(false); // the store's "Your shelf at home (N)" button
     // The Remove button is disabled now, so keep the keyboard in the edit bar
     if (document.activeElement === removeButton) document.getElementById("done-editing").focus();
 }
 
 // ---------- Buttons ----------
 
-checkoutButton.addEventListener("click", checkout);
-goHomeButton.addEventListener("click", function () {
-    goHome([]);
-});
-document.getElementById("record-store").addEventListener("click", leaveHome);
 editShelfButton.addEventListener("click", function () {
     setEditing(true);
 });
@@ -1085,7 +1111,7 @@ document.addEventListener("keydown", function (event) {
 //   `                   turns shadows on and off
 document.addEventListener("keydown", function (event) {
     if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
-    if (!document.body.classList.contains("at-home")) return;
+    if (document.querySelector("dialog[open]")) return;
     if (event.target.closest("input, textarea, select, [contenteditable]")) return;
     const key = event.key.toLowerCase();
     if (key === "`" && window.toggleShadows) {
@@ -1219,7 +1245,6 @@ importFileInput.addEventListener("change", function () {
     importFileInput.value = ""; // so picking the same file again still works
 });
 
-// The shelf is the homepage (index.html#3 opens the store instead)
 // A share link (index.html?shelf=<id>): show an empty shelf while share.js fetches theirs,
 // instead of yours flashing up first
 if (new URLSearchParams(location.search).get("shelf")) {
@@ -1229,4 +1254,4 @@ if (new URLSearchParams(location.search).get("shelf")) {
     homeEl.classList.add("visiting");
     document.getElementById("home-title").textContent = "Loading shelf…";
 }
-if (!location.hash) goHome([]);
+renderShelf([]);

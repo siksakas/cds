@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>cd shelf</title>
-    <meta name="description" content="Dig for CDs in a record store and arrange them on a 3D shelf you build yourself." />
+    <meta name="description" content="Find CDs, books and games and arrange them on a 3D shelf you build yourself." />
     <link rel="icon" href="favicon.ico" sizes="16x16 32x32" />
     <meta name="theme-color" content="#f2f0ea" />
     <!-- What a link to the site shows when it's pasted into a chat or a post. Crawlers need
@@ -25,100 +25,14 @@
          map at the bottom) each time you deploy, to today's date, say:
            sed -i '' "s/?v=[0-9][0-9]*/?v=$(date +%Y%m%d%H%M)/g" index.html
          (On Firebase Hosting, firebase.json already makes browsers check every time.) -->
-    <link rel="stylesheet" href="style.css?v=20261222" />
+    <link rel="stylesheet" href="style.css?v=20261227" />
     <!-- Marker handwriting, for Polaroid captions (shelf3d.js) -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Permanent+Marker&display=swap" />
   </head>
-  <body>
-    <!-- The page opens on the shelf. Marking that before the store is even drawn means the
-         store starts out already off-screen, instead of sliding away as the page loads.
-         (index.html#3 opens the store, so it's left alone.) -->
-    <script>if (!location.hash) document.body.classList.add("at-home");</script>
-    <!-- container for rest of page -->
-    <main class="dig records">
-
-      <!-- left side of page: search the record store -->
-      <section class="search" aria-label="Search the record store">
-        <form class="search-form" id="search-form" role="search">
-          <label class="search-label" for="search-input">Search for an album</label>
-          <div class="search-row">
-            <input type="search" id="search-input" placeholder="Artist or album" autocomplete="off" />
-            <button type="submit">Search</button>
-          </div>
-        </form>
-        <p class="search-status" id="search-status" aria-live="polite"></p>
-        <!-- One button per album (built by music.js) -->
-        <div class="results" id="results"></div>
-      </section>
-
-      <!-- right side of page -->
-      <aside class="dig-info">
-
-        <div class="saved-head">
-          <p class="saved-title">Basket</p>
-          <button type="button" class="clear-saved" id="clear-saved">Clear</button>
-        </div>
-        <div class="saved" id="saved"></div>
-        <button type="button" class="checkout" id="checkout" disabled>Check out</button>
-        <button type="button" class="ghost go-home" id="go-home" hidden></button>
-
-      </aside>
-    </main>
-
-    <!-- The book store: same layout as the record store (built by book.js) -->
-    <main class="dig books" id="book-shop">
-      <section class="search" aria-label="Search the book store">
-        <form class="search-form" id="book-search-form" role="search">
-          <label class="search-label" for="book-search-input">Search for a book</label>
-          <div class="search-row">
-            <input type="search" id="book-search-input" placeholder="Title or author" autocomplete="off" />
-            <button type="submit">Search</button>
-          </div>
-        </form>
-        <p class="search-status" id="book-search-status" aria-live="polite"></p>
-        <div class="results" id="book-results"></div>
-      </section>
-
-      <aside class="dig-info">
-        <div class="saved-head">
-          <p class="saved-title">Basket</p>
-          <button type="button" class="clear-saved" id="book-clear-saved">Clear</button>
-        </div>
-        <div class="saved" id="book-saved"></div>
-        <button type="button" class="checkout" id="book-checkout" disabled>Check out</button>
-        <button type="button" class="ghost go-home" id="book-go-home" hidden></button>
-      </aside>
-    </main>
-
-    <!-- The game store: same layout again (built by games.js), searching IGDB through our Worker -->
-    <main class="dig games" id="game-shop">
-      <section class="search" aria-label="Search the game store">
-        <form class="search-form" id="game-search-form" role="search">
-          <label class="search-label" for="game-search-input">Search for a game</label>
-          <div class="search-row">
-            <input type="search" id="game-search-input" placeholder="Game or series" autocomplete="off" />
-            <button type="submit">Search</button>
-          </div>
-        </form>
-        <p class="search-status" id="game-search-status" aria-live="polite"></p>
-        <div class="results" id="game-results"></div>
-      </section>
-
-      <aside class="dig-info">
-        <div class="saved-head">
-          <p class="saved-title">Basket</p>
-          <button type="button" class="clear-saved" id="game-clear-saved">Clear</button>
-        </div>
-        <div class="saved" id="game-saved"></div>
-        <button type="button" class="checkout" id="game-checkout" disabled>Check out</button>
-        <button type="button" class="ghost go-home" id="game-go-home" hidden></button>
-      </aside>
-    </main>
-
-    <!-- Home: after checking out, your records go up on your own shelf (built by shelf.js) -->
-    <section class="home" id="home" aria-labelledby="home-title" hidden>
+  <body class="at-home">
+    <section class="home" id="home" aria-labelledby="home-title">
       <div class="home-info">
         <h2 id="home-title" tabindex="-1"></h2>
         <!-- Shown while looking at someone's shared shelf (shelves.js): its name, and what to do with it -->
@@ -130,17 +44,17 @@
         <!-- Menu: icons whose names slide out on hover or keyboard focus.
              Misc store and Edit room aren't built yet, so they do nothing. -->
         <nav class="home-actions icon-menu" id="home-actions" aria-label="Shelf menu">
-          <button type="button" class="icon-btn" id="record-store">
+          <button type="button" class="icon-btn" id="record-store" aria-haspopup="dialog" aria-controls="add-card">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="0.6"/></svg>
             <span class="label">Add CDs</span>
           </button>
-          <button type="button" class="icon-btn" id="book-store">
+          <button type="button" class="icon-btn" id="book-store" aria-haspopup="dialog" aria-controls="add-card">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h6a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H3z"/><path d="M21 5h-6a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h7z"/></svg>
-            <span class="label">Book store</span>
+            <span class="label">Add books</span>
           </button>
-          <button type="button" class="icon-btn" id="game-store">
+          <button type="button" class="icon-btn" id="game-store" aria-haspopup="dialog" aria-controls="add-card">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="7" width="19" height="10" rx="5"/><path d="M7 10.5v3M5.5 12h3"/><circle cx="15.5" cy="11" r="0.6"/><circle cx="17.5" cy="13" r="0.6"/></svg>
-            <span class="label">Game store</span>
+            <span class="label">Add games</span>
           </button>
           <!-- <button type="button" class="icon-btn" id="misc-store">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>
@@ -153,13 +67,23 @@
           </button>
           <button type="button" class="icon-btn" id="edit-shelf" aria-keyshortcuts="V">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>
-            <span class="label">Edit shelf (V)</span>
+            <span class="label">Edit shelf<span> (V)</span></span>
           </button>
-          <!-- Shadows on the shelf, on or off (shelf3d.js) -->
-          <button type="button" class="icon-btn" id="toggle-shadows" aria-pressed="true" aria-keyshortcuts="`">
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>
-            <span class="label">Shadows (`)</span>
-          </button>
+          <!-- Display: click to open a small menu of how the room looks (shelf3d.js) -->
+          <div class="display-group" id="display-group">
+            <button type="button" class="icon-btn" id="display" aria-expanded="false" aria-controls="display-menu">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>
+              <span class="label">Display</span>
+            </button>
+            <div class="display-menu" id="display-menu" role="group" aria-label="Display" hidden>
+              <button type="button" class="display-option" id="toggle-shadows" aria-pressed="true" aria-keyshortcuts="`">
+                <span>Shadows (`)</span><span class="switch" aria-hidden="true"></span>
+              </button>
+              <button type="button" class="display-option" id="toggle-dark" aria-pressed="false">
+                <span>Black background</span><span class="switch" aria-hidden="true"></span>
+              </button>
+            </div>
+          </div>
           <!-- Sign in with Google, to keep your shelf in your account (account.js).
                Hovering it opens it into a card with Edit username under it (shelves.js). -->
           <div class="account-group">
@@ -216,11 +140,14 @@
             </div>
             <div class="edit-row">
               <span class="edit-label" id="pile-style-label">Pile <kbd>R</kbd></span>
-              <div class="home-actions segmented" role="group" aria-labelledby="pile-style-label">
+              <div class="home-actions segmented pile-buttons" role="group" aria-labelledby="pile-style-label">
                 <button type="button" class="ghost" data-pile="upright" disabled>Upright</button>
                 <button type="button" class="ghost" data-pile="leaning" disabled>Lean</button>
-                <button type="button" class="ghost" data-pile="stacked" disabled>Stack</button>
+                <button type="button" class="ghost" data-pile="slanted" disabled>Slant</button>
                 <button type="button" class="ghost" data-pile="racked" disabled>Rack</button>
+                <button type="button" class="ghost" data-pile="stacked" disabled>Stack</button>
+                <button type="button" class="ghost" data-pile="fanned" disabled>Fan</button>
+                <button type="button" class="ghost" data-pile="display" disabled>Display</button>
               </div>
             </div>
             <div class="home-actions">
@@ -298,6 +225,15 @@
                 <button type="button" class="ghost" id="dividers-everywhere">Same on every shelf</button>
               </div>
             </div>
+            <!-- A sliding glass door on the chosen shelf, and which half it starts on (shelf.js, drawn by shelf3d.js) -->
+            <div class="edit-row">
+              <span class="edit-label" id="door-label">Glass door</span>
+              <div class="home-actions segmented" role="group" aria-labelledby="door-label">
+                <button type="button" class="ghost" data-door="" aria-pressed="true">None</button>
+                <button type="button" class="ghost" data-door="left" aria-pressed="false">Left</button>
+                <button type="button" class="ghost" data-door="right" aria-pressed="false">Right</button>
+              </div>
+            </div>
             <!-- What the shelves are built from, and in which wood (shelf.js, drawn by frames.js) -->
             <p class="edit-label" id="frame-label">Frame</p>
             <div class="home-actions segmented frame-buttons" id="frame-buttons" role="group" aria-labelledby="frame-label"></div>
@@ -333,9 +269,7 @@
           <span class="shelf-loading-bar"><span></span></span>
         </div>
       </div>
-      <!-- The record player (player.js): shows up when you click a CD on the shelf.
-           Click the card or the CD again to put it away, or another CD to switch.
-           It waits below the bottom edge and slides up (style.css). -->
+      <!-- Previews started in the closeup keep playing back on the shelf. -->
       <div class="player" id="player" role="region" aria-label="Now playing" inert>
         <button type="button" class="player-close" id="player-close" aria-label="Stop and close">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
@@ -350,25 +284,96 @@
       </div>
     </section>
 
+    <!-- One search card for all three kinds of media. Only the list scrolls. -->
+    <dialog class="add-card" id="add-card" aria-labelledby="add-heading">
+      <header>
+        <div class="add-heading-row">
+          <h2 class="edit-heading" id="add-heading"></h2>
+          <button type="button" id="clear-selected" hidden>Clear</button>
+          <button type="button" id="show-selected" aria-pressed="false" hidden></button>
+          <button type="button" class="close-button" id="add-close" aria-label="Close">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+        </div>
+        <form id="search-form" role="search">
+          <input type="search" id="search-input" autocomplete="off" enterkeyhint="search" autofocus />
+          <button type="submit" aria-label="Search">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
+          </button>
+        </form>
+      </header>
+      <div class="add-list">
+        <p id="search-status" role="status"></p>
+        <div id="results"></div>
+      </div>
+      <footer class="edit-footer">
+        <button type="button" id="checkout" disabled>Add</button>
+      </footer>
+    </dialog>
+    <template id="add-result">
+      <button type="button" class="result">
+        <img alt="" loading="lazy" />
+        <span class="result-info">
+          <span class="result-title"></span>
+          <span class="result-artist"></span>
+        </span>
+        <span class="result-mark" aria-hidden="true"></span>
+      </button>
+    </template>
+
+    <!-- The shelf canvas draws the case. The transparent dialog holds its controls. -->
+    <dialog id="case-view" aria-labelledby="case-title" aria-describedby="case-byline">
+      <button type="button" id="case-close" class="close-button" aria-label="Close" autofocus>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+      <div class="case-layout">
+        <button type="button" id="case-object" aria-label="Flip over. Drag or use the arrow keys to rotate."></button>
+        <div class="case-controls">
+          <button type="button" data-view="back" aria-pressed="false">
+            <span class="case-plus" aria-hidden="true"></span>
+            <span><strong></strong><small></small></span>
+          </button>
+          <button type="button" data-view="inside" aria-pressed="false">
+            <span class="case-plus" aria-hidden="true"></span>
+            <span><strong></strong><small></small></span>
+          </button>
+          <button type="button" data-view="art" aria-pressed="false">
+            <span class="case-plus" aria-hidden="true"></span>
+            <span><strong></strong><small></small></span>
+          </button>
+        </div>
+      </div>
+      <div class="case-caption">
+        <div>
+          <h2 id="case-title"></h2>
+          <p id="case-byline"></p>
+          <p id="case-song" aria-live="polite"></p>
+        </div>
+        <button type="button" id="case-preview">Play previews</button>
+      </div>
+    </dialog>
+
     <script src="api.js?v=20261216"></script>
-    <script src="music.js?v=20261215"></script>
-    <script src="book.js?v=20261215"></script>
-    <script src="games.js?v=20261217"></script>
-    <script src="shelf.js?v=20261220"></script>
-    <script src="shelves.js?v=20261215"></script>
-    <script src="player.js?v=20261215"></script>
+    <script src="music.js?v=20261225"></script>
+    <script src="book.js?v=20261225"></script>
+    <script src="games.js?v=20261225"></script>
+    <script src="shelf.js?v=20261225"></script>
+    <script src="shelves.js?v=20261225"></script>
+    <script src="player.js?v=20261225"></script>
+    <script src="add.js?v=20261227"></script>
     <script type="importmap">
       {
         "imports": {
           "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
           "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+          "./case-view.js": "./case-view.js?v=20261227",
           "./frames.js": "./frames.js?v=20261215",
           "./firebase-app.js": "./firebase-app.js?v=20261215",
           "./firebase-config.js": "./firebase-config.js?v=20261215"
         }
       }
     </script>
-    <script type="module" src="shelf3d.js?v=20261219"></script>
+    <script type="module" src="shelf3d.js?v=20261225"></script>
     <script type="module" src="share.js?v=20261215"></script>
     <script type="module" src="account.js?v=20261215"></script>
   </body>
