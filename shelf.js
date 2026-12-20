@@ -1,4 +1,4 @@
-// Home: your shelf. After checking out, the records from your basket go up on it.
+// Your shelf of CDs, games, books and other objects.
 // shelf3d.js draws the shelf in 3D. This file keeps track of what's on it, handles
 // editing, and keeps a hidden list of buttons (one per record) for keyboards and screen readers.
 
@@ -52,7 +52,8 @@ const woodButtonsEl = document.getElementById("wood-buttons");
 const dividerPickerEl = document.getElementById("divider-picker");
 const dividerCountEl = document.getElementById("divider-count");
 
-// Everything on the shelf: your records
+// CDs and games share piles. Books live in layout.things.
+let owned = JSON.parse(localStorage.getItem("dig_owned") || "[]");
 function shelfItems() {
     return owned;
 }
@@ -140,7 +141,7 @@ function addMagazineCover(found) {
     return MAGAZINES.length - 1;
 }
 
-// The books on your shelf (bought in the book store, book.js)
+// The books on your shelf
 function shelfBooks() {
     if (!layout || !Array.isArray(layout.things)) return [];
     return layout.things.filter(function (thing) {
@@ -150,21 +151,16 @@ function shelfBooks() {
     });
 }
 
-// The games on your shelf (bought in the game store, games.js)
-function shelfGames() {
-    return owned.filter(isGame);
-}
-
 // A game (from games.js) among your records: games stand in piles alongside the CDs
 function isGame(record) {
     return !!record && record.kind === "game";
 }
 
-// Games you've bought join your records, so they go in piles like CDs (tidyLayout puts them
-// on the shelf in a pile of their own) and drop onto it like CDs when you get home
-function shelveGames(games) {
-    owned = owned.concat(games);
+// New cases drop into piles, grouped by kind in tidyLayout.
+function shelveCases(records) {
+    owned = owned.concat(records);
     localStorage.setItem("dig_owned", JSON.stringify(owned));
+    renderShelf(records);
 }
 
 // Put books you've bought on the first shelf, after the CDs (or, if that's full, the first one
@@ -176,7 +172,7 @@ function shelveBooks(books) {
         if (window.shelfForNewThing) thing.shelf = shelfForNewThing(thing);
         layout.things.push(thing);
     }
-    saveLayout();
+    renderShelf([]);
 }
 
 // The kind of thing (from THINGS) that a thing on the shelf is
@@ -351,39 +347,6 @@ function tidyLayout() {
     saveLayout();
 }
 
-// ---------- Moving between the store and home ----------
-
-function checkout() {
-    const bought = saved;
-    owned = owned.concat(bought);
-    saved = [];
-    localStorage.setItem("dig_owned", JSON.stringify(owned));
-    localStorage.removeItem("dig_saved");
-    renderSaved(false);
-    goHome(bought);
-}
-
-// `justBought` records drop onto the shelf when you arrive
-function goHome(justBought) {
-    // The store slides away to the left (dig.css), uncovering the shelf underneath
-    document.body.classList.add("at-home");
-    homeEl.hidden = false;
-    homeEl.inert = false;
-    setEditing(false);
-    renderShelf(justBought || []);
-    document.getElementById("home-title").focus();
-}
-
-function leaveHome() {
-    setEditing(false);
-    stopPlayer(); // player.js: the player lives on the shelf, so the music stops too
-    // The store slides back in over the shelf. The shelf is made inert while it's
-    // covered, so Tab and screen readers skip it.
-    document.body.classList.remove("at-home");
-    homeEl.inert = true;
-    goHomeButton.focus();
-}
-
 // ---------- Drawing the shelf ----------
 
 function renderShelf(justBought) {
@@ -400,7 +363,7 @@ function renderShelf(justBought) {
         button.setAttribute("aria-pressed", "false");
         button.addEventListener("click", function () {
             if (editing) togglePick(i);
-            else if (!isGame(owned[i])) playRecord(owned[i]); // player.js
+            else if (window.openCase) openCase(items[i]); // shelf3d.js
         });
         // While editing, the left and right arrows slide this record's pile along the shelf
         button.addEventListener("keydown", function (event) {
@@ -1107,24 +1070,18 @@ function removePicked() {
     });
     saveLayout();
     // Took the playing record off the shelf? Then it stops
-    if (nowPlaying && !onShelf(nowPlaying)) stopPlayer();
+    if (nowPlaying && !owned.includes(nowPlaying)) stopPlayer();
     // Stay in editing, with nothing picked
     picked = [];
     pickedThings = [];
     renderShelf([]);
     showPicked();
-    renderSaved(false); // the store's "Your shelf at home (N)" button
     // The Remove button is disabled now, so keep the keyboard in the edit bar
     if (document.activeElement === removeButton) document.getElementById("done-editing").focus();
 }
 
 // ---------- Buttons ----------
 
-checkoutButton.addEventListener("click", checkout);
-goHomeButton.addEventListener("click", function () {
-    goHome([]);
-});
-document.getElementById("record-store").addEventListener("click", leaveHome);
 editShelfButton.addEventListener("click", function () {
     setEditing(true);
 });
@@ -1149,7 +1106,7 @@ document.addEventListener("keydown", function (event) {
 //   `                   turns shadows on and off
 document.addEventListener("keydown", function (event) {
     if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
-    if (!document.body.classList.contains("at-home")) return;
+    if (document.querySelector("dialog[open]")) return;
     if (event.target.closest("input, textarea, select, [contenteditable]")) return;
     const key = event.key.toLowerCase();
     if (key === "`" && window.toggleShadows) {
@@ -1283,7 +1240,6 @@ importFileInput.addEventListener("change", function () {
     importFileInput.value = ""; // so picking the same file again still works
 });
 
-// The shelf is the homepage (index.html#3 opens the store instead)
 // A share link (index.html?shelf=<id>): show an empty shelf while share.js fetches theirs,
 // instead of yours flashing up first
 if (new URLSearchParams(location.search).get("shelf")) {
@@ -1293,4 +1249,4 @@ if (new URLSearchParams(location.search).get("shelf")) {
     homeEl.classList.add("visiting");
     document.getElementById("home-title").textContent = "Loading shelf…";
 }
-if (!location.hash) goHome([]);
+renderShelf([]);

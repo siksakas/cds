@@ -1,11 +1,5 @@
-// The record player: click a CD on your shelf (when you're not editing) to hear its album.
-// iTunes gives a 30-second preview of each song (api.js). They play in order, one after another.
-// A card in the bottom left shows the cover, title, artist, year, genre and the song playing.
-//
-//   Click a CD              -> the card slides up and its album starts from the first song
-//   Click the same CD again -> the music stops and the card slides back down
-//   Click another CD        -> switch to that album
-//   Click the card or its X -> the music stops and the card slides back down
+// Start or stop an album from its case. Previews play in order and continue
+// back on the shelf until the last track, or a click on the player card.
 
 const playerEl = document.getElementById("player");
 const playerCover = document.getElementById("player-cover");
@@ -30,10 +24,30 @@ async function lookUp(record) {
     record.genre = record.genre || album.genre;
 }
 
-// Called by shelf3d.js (and the hidden shelf buttons) when you click a CD
+// Also show the playing track in the closeup while this album is being inspected.
+const previewButton = document.getElementById("case-preview");
+const previewSong = document.getElementById("case-song");
+let previewRecord = null;
+
+function setPreviewRecord(record) {
+    previewRecord = record;
+    previewButton.hidden = !record;
+    updatePreview();
+}
+
+function updatePreview() {
+    const playing = previewRecord && previewRecord === nowPlaying;
+    previewButton.textContent = playing ? "Stop previews" : "Play previews";
+    previewSong.textContent = playing ? playerSong.textContent : "";
+}
+
+previewButton.addEventListener("click", function () {
+    if (previewRecord) playRecord(previewRecord);
+});
+
 async function playRecord(record) {
     // The same record again: stop, and put the card away
-    if (nowPlaying && sameRecord(nowPlaying, record)) {
+    if (nowPlaying === record) {
         stopPlayer();
         return;
     }
@@ -43,6 +57,7 @@ async function playRecord(record) {
     playlist = [];
     showRecord(record);
     playerSong.textContent = "Loading…";
+    updatePreview();
 
     try {
         await lookUp(record);
@@ -59,7 +74,8 @@ async function playRecord(record) {
     }
 
     if (playlist.length === 0) {
-        playerSong.textContent = "No previews for this album";
+        stopPlayer();
+        if (previewRecord === record) previewSong.textContent = "No previews for this album";
         return;
     }
     playTrack(0);
@@ -90,6 +106,7 @@ function showSong() {
     const song = (trackNumber + 1) + ". " + playlist[trackNumber].title;
     playerSong.textContent = (audio.paused ? "Paused · " : "♪ ") + song;
     playerEl.classList.toggle("paused", audio.paused);
+    updatePreview();
 }
 
 audio.addEventListener("play", showSong);
@@ -107,6 +124,7 @@ function stopPlayer() {
     audio.removeAttribute("src");
     nowPlaying = null;
     playlist = [];
+    updatePreview();
     playerEl.classList.remove("open");
     playerEl.inert = true; // screen readers skip it while it's down
 }

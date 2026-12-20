@@ -16,6 +16,7 @@
 // Meshy (https://www.meshy.ai) from reference photos, cleaned up in Blender.
 
 import * as THREE from "three";
+import { showCase, drawCase } from "./case-view.js";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -61,7 +62,7 @@ const LIFT = 3.2;       // how far a case rises when you point at it
 const PULL = 7;         // how far a picked case slides out toward you
 const PICK_RISE = 2.5;  // how far a picked magazine (or pile of them) rises, instead of sliding out
 const DROP = 22;        // how high a newly bought case falls from
-const DROP_WAIT = 650;  // ms before the first new case falls: the store has slid away by then (style.css)
+const DROP_WAIT = 100;  // ms after closing the card before the first new case falls
 const DROP_EACH = 160;  // ms between one new case falling and the next
 
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -357,8 +358,8 @@ const TRAY_D = HINGE_W + BOOKLET + 0.37;
 const trayZ = CASE_D / 2 - TRAY_D / 2;  // the tray sits against the spine end
 const bookletZ = CASE_D / 2 - HINGE_W - 0.12 - BOOKLET / 2; // 0.12: a gap where the disc shows
 
-function makeCase(record) {
-    if (record.kind === "game") return makeGameCase(record); // games.js: a game in a pile
+function makeCase(record, parts) {
+    if (record.kind === "game") return makeGameCase(record, parts); // games.js: a game in a pile
     const group = new THREE.Group();
     const middle = CASE_H / 2;   // halfway up the case
     const front = TRAY_W / 2;    // the front of the tray, where the booklet lies
@@ -398,6 +399,7 @@ function makeCase(record) {
         part.receiveShadow = true;
     }
     group.add(tray, disc, booklet, hinge, spine, backCard, lid, back);
+    if (parts) Object.assign(parts, { cover: booklet, backCard, lid, disc, hinge });
     return group;
 }
 
@@ -751,7 +753,7 @@ function gameBackMaterial(game, platform) {
     });
 }
 
-function makeGameCase(game) {
+function makeGameCase(game, parts) {
     const platform = gamePlatform(game); // games.js
     const key = game.id + "|" + platform.name;
     if (!gameLooks[key]) {
@@ -783,6 +785,7 @@ function makeGameCase(game) {
     body.castShadow = true;
     body.receiveShadow = true;
     group.add(body, front, back, spine);
+    if (parts) Object.assign(parts, { cover: front, backCard: back });
     group.userData.width = GAME_W;
     group.userData.depth = GAME_D;
     return group;
@@ -832,7 +835,7 @@ for (const { file, size: realSize, turn } of modelFiles) {
         });
 
         models[file] = model;
-        if (document.body.classList.contains("at-home")) drawShelf3d(shelfItems(), []);
+        drawShelf3d(shelfItems(), []);
     });
 }
 
@@ -2040,8 +2043,7 @@ function drawShelf3d(items, justBought) {
         holder.updateMatrixWorld(true);
         const box = new THREE.Box3().setFromObject(holder);
 
-        // New ones wait, out of sight, until the store has slid away. Then they appear up in
-        // the air and fall into place one after another.
+        // New ones appear up in the air and fall into place one after another.
         let drop = 0, dropAt = 0;
         if (justBought.includes(record) && !reduceMotion) {
             drop = DROP;
@@ -2271,7 +2273,7 @@ function drawShelf3d(items, justBought) {
 window.drawShelf3d = drawShelf3d; // so shelf.js can call it
 // The frame's Blender parts load in the background: draw again once they're in
 onPartsLoaded(function () {
-    if (layout && document.body.classList.contains("at-home")) drawShelf3d(shelfItems(), []);
+    if (layout) drawShelf3d(shelfItems(), []);
 });
 
 // ---------- Aiming the camera ----------
@@ -2442,7 +2444,7 @@ let hovered = null; // the case the pointer is over
 let hoveredThing = null; // the thing the pointer is over
 
 renderer.setAnimationLoop(function () {
-    if (!document.body.classList.contains("at-home")) return; // the store is covering the shelf
+    if (drawCase(renderer, scene.environment)) return;
 
     const now = performance.now();
     for (const c of cases) {
@@ -2702,7 +2704,7 @@ function describe(event, what) {
     if (what && what.case) {
         const c = what.case;
         const name = c.record.title + " · " + (isGame(c.record) ? gameLine(c.record) : c.record.artist || c.record.author || "");
-        if (!editing) return showTip(event, name, isGame(c.record) ? "Game" : "Click to play");
+        if (!editing) return showTip(event, name, "Click for a closer look");
         const n = picked.length + pickedThings.length;
         if (pickMode === "pile") {
             const count = c.pile.parts.length;
@@ -3409,9 +3411,21 @@ canvas.addEventListener("pointerleave", function () {
     hideTip();
 });
 
+// Use a fresh model with the same cached cover materials. The copy can turn freely
+// without disturbing the pose of the case in its pile or the shelf camera.
+window.openCase = function (record) {
+    hovered = null;
+    hoveredThing = null;
+    hideTip();
+    frameHovered();
+    const parts = {};
+    const model = makeCase(record, parts);
+    showCase(record, model, parts, caseSize(recordKey(record)), reduceMotion);
+};
+
 // While editing, clicking a case or a thing picks just it (shift-click adds to what's picked,
 // or picks a run of CDs in one pile; double-click picks its whole pile), clicking a shelf chooses it for new piles, and clicking
-// an empty spot unpicks everything. Otherwise clicking a CD plays it (player.js).
+// an empty spot unpicks everything. Otherwise clicking a case opens its closeup.
 // A drag isn't a click, so check the pointer barely moved between pressing and letting go.
 let pressedAt = null;
 let anchor = null; // the last case clicked, for shift-click
@@ -3430,7 +3444,7 @@ canvas.addEventListener("click", function (event) {
     if (what && what.case) {
         const c = what.case;
         if (!editing) {
-            if (!isGame(c.record)) playRecord(owned[c.index]); // player.js (a game has nothing to play)
+            openCase(c.record);
             return;
         }
         const from = anchor !== null ? cases[anchor] : null;
@@ -3517,6 +3531,5 @@ listEl.addEventListener("focusout", function () {
 
 // ---------- Start ----------
 
-// This file loads after shelf.js. If the page opened at home, shelf.js tried to draw the
-// shelf before this was ready, so draw it now.
-if (document.body.classList.contains("at-home")) drawShelf3d(shelfItems(), []);
+// shelf.js populated the shelf before the 3D modules were ready.
+drawShelf3d(shelfItems(), []);

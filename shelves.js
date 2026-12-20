@@ -77,7 +77,6 @@ function switchShelf(id) {
     localStorage.setItem("dig_owned", JSON.stringify(owned));
     stopPlayer(); // player.js: the playing record was on the other shelf
     renderShelf([]); // tidies the layout and saves it (and so tells account.js)
-    renderSaved(false); // the store's "Your shelf at home (N)" button
     saveShelves();
     renderShelfList();
 }

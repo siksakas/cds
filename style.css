@@ -5,177 +5,10 @@
 body {
     margin: 0;
     min-height: 100vh;
-    background: #0b0a0c;
-    color: #f2f2f2;
+    background: #fff;
+    color: #1c1c1c;
     font-family: Arial, Helvetica, sans-serif;
     overflow: hidden;
-}
-
-/* Opening on the shelf: start on its colour, so the page doesn't flash dark while the
-   shelf fades in (index.html adds at-home before anything is drawn) */
-body.at-home {
-    background: #fff;
-}
-
-/* The store is a full-screen layer on top of the shelf (.home) */
-.dig {
-    position: fixed;
-    inset: 0;
-    z-index: 30;
-    background: #0b0a0c;
-    transition: transform 0.6s ease-in-out;
-    display: grid;
-    grid-template-columns: minmax(0, 860px) 300px;
-    gap: 40px;
-    align-items: start; /* both sides start at the top, so "In your basket" lines up with the search */
-    justify-content: center;
-    padding: 40px;
-}
-
-/* ---------- Search (the left side) ---------- */
-
-.search {
-    display: flex;
-    flex-direction: column;
-    height: calc(100vh - 80px);
-}
-
-/* The same font as the buttons (see `button` below) */
-.search-label {
-    display: block;
-    margin-bottom: 10px;
-    font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-    font-size: 14px;
-    color: #c9c9cf;
-}
-
-.search-row {
-    display: flex;
-    gap: 8px;
-}
-
-.search-row input {
-    flex: 1;
-    padding: 10px 14px;
-    font-size: 16px;
-    color: #f2f2f2;
-    background: none; /* just the outline, on the page's own black */
-    border: 1px solid #2c2c33;
-}
-
-.search-row input:focus-visible {
-    outline: 1px solid #ffffff;
-    outline-offset: 2px;
-}
-
-.search-status {
-    margin: 14px 0;
-    font-size: 13px;
-    color: #8a8a94;
-}
-
-/* A grid of album covers that scrolls on its own */
-.results {
-    flex: 1;
-    overflow-y: auto;
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-    align-content: start;
-    gap: 24px 20px;
-    padding: 4px 6px 4px 0;
-}
-
-/* Each album is a button: its cover, then its title and artist */
-.result {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding: 0;
-    background: none;
-    color: #f2f2f2;
-    text-align: left;
-}
-
-.result:hover {
-    background: none;
-}
-
-.result img {
-    width: 100%;
-    aspect-ratio: 1;
-    object-fit: cover;
-    margin-bottom: 6px;
-    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.6);
-    transition: transform 0.2s ease;
-}
-
-/* Pointing at a cover lifts it a little */
-.result:hover img,
-.result:focus-visible img {
-    transform: translateY(-4px);
-}
-
-.result-title,
-.result-artist {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-}
-
-.result-title {
-    font-size: 14px;
-}
-
-.result-artist {
-    font-size: 13px;
-    color: #8a8a94;
-}
-
-/* In your basket: greyed out, but still clickable, to take it back out.
-   (Albums already on your shelf aren't shown at all.) */
-.result[aria-pressed="true"] {
-    opacity: 0.35;
-}
-
-.result[aria-pressed="true"] img {
-    filter: grayscale(1);
-}
-
-/* Books already on your shelf: faded, and say so */
-.result[aria-disabled="true"] {
-    cursor: default;
-}
-
-.result[aria-disabled="true"] img {
-    opacity: 0.35;
-    transform: none;
-}
-
-.result-where {
-    font-size: 11px;
-    letter-spacing: 1px;
-    text-transform: uppercase;
-    color: #d8b25a;
-}
-
-/* On small screens the basket goes under the search */
-@media (max-width: 760px) {
-    .dig {
-        grid-template-columns: 1fr;
-        overflow-y: auto;
-        align-items: start;
-    }
-
-    .search {
-        height: 70vh;
-    }
-}
-
-/* ---------- Info panel ---------- */
-
-.dig-info p {
-    margin: 0 0 4px;
-    color: #c9c9cf;
 }
 
 /* Buttons use the computer's own font (San Francisco on a Mac). Browsers do this by
@@ -194,123 +27,10 @@ button:hover {
     background: #ccc;
 }
 
-
-/* ---------- The basket (the right side) ---------- */
-
-/* The basket sits inside a thin white outline, with another line under its heading */
-.dig-info {
-    padding: 22px;
-    border: 1px solid rgba(255, 255, 255, 0.3);
-}
-
-.saved-head {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    padding-bottom: 14px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.3);
-}
-
-.dig-info .saved-title {
-    margin: 0;
-    font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-    font-size: 14px;
-    color: #c9c9cf;
-}
-
-.clear-saved {
-    padding: 0;
-    background: none;
-    color: #77777f;
-    font-size: 12px;
-}
-
-.clear-saved:hover {
-    background: none;
-    color: #f2f2f2;
-}
-
-/* The list of albums, which scrolls once it gets long */
-.saved {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    margin-top: 16px;
-    max-height: 50vh;
-    overflow-y: auto;
-}
-
-.dig-info .saved-empty {
-    margin: 4px 0;
-    font-size: 13px;
-    line-height: 1.5;
-    color: #77777f;
-}
-
-/* One album: cover, then title and artist, then × */
-.saved-item {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-}
-
-.saved-item img {
-    flex: none;
-    width: 52px;
-    height: 52px;
-    object-fit: cover;
-    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.6);
-}
-
-.saved-text {
-    flex: 1;
-    min-width: 0; /* lets long titles shrink and get a "…" instead of pushing the × away */
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-}
-
-.saved-item-title,
-.saved-item-artist {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-}
-
-.saved-item-title {
-    font-size: 14px;
-}
-
-.saved-item-artist {
-    font-size: 12px;
-    color: #8a8a94;
-}
-
-.saved-remove {
-    flex: none;
-    padding: 4px 8px;
-    background: none;
-    color: #77777f;
-    font-size: 18px;
-}
-
-.saved-remove:hover {
-    background: none;
-    color: #f2f2f2;
-}
-
-/* A newly added album slides in from the left, from where you clicked it */
-.saved-item.just-added {
-    animation: drop-in 0.4s cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-
-@keyframes drop-in {
-    from { transform: translateX(-60px); opacity: 0; }
-}
-
 @keyframes fade-in {
     from { opacity: 0; }
 }
+
 button.ghost {
     background: none;
     color: #f2f2f2;
@@ -328,24 +48,6 @@ button:focus-visible {
 
 button[hidden] {
     display: none;
-}
-
-/* ---------- Checkout ---------- */
-
-.checkout {
-    width: 100%;
-    margin-top: 20px;
-}
-
-.checkout:disabled {
-    background: #26262b;
-    color: #5f5f68;
-    cursor: default;
-}
-
-.go-home {
-    width: 100%;
-    margin-top: 8px;
 }
 
 /* ---------- Home: your shelf in a bright, quiet room ----------
@@ -369,49 +71,6 @@ button[hidden] {
     inset: 0;
     z-index: -1;
     background: #fff;
-}
-
-.home[hidden] {
-    display: none;
-}
-
-/* At home, the store slides off to the left, uncovering the shelf. Once it's gone
-   (after the 0.6s slide) it's hidden too, so Tab can't reach its buttons off-screen. */
-.at-home .dig {
-    transform: translateX(-100%);
-    visibility: hidden;
-    transition: transform 0.3s ease-in-out, visibility 0s 0.3s;
-}
-
-/* Two stores share the same spot: only the one you opened shows. The other waits
-   off-screen to the left, so it slides in from there next time. */
-body:not(.books-open) .dig.books,
-body:not(.games-open) .dig.games,
-body.books-open .dig.records,
-body.games-open .dig.records {
-    transform: translateX(-100%);
-    visibility: hidden;
-    transition: none;
-}
-
-/* Book covers are tall, not square */
-.books .result img {
-    aspect-ratio: 2 / 3;
-}
-
-.books .saved-item img {
-    width: 40px;
-    height: 60px;
-}
-
-/* Game box art is tall too, a little less so than a book */
-.games .result img {
-    aspect-ratio: 528 / 748;
-}
-
-.games .saved-item img {
-    width: 42px;
-    height: 60px;
 }
 
 /* The text floats over the 3D room, on the left. Only its buttons catch the pointer,
@@ -663,7 +322,7 @@ body.games-open .dig.records {
     opacity: 1;
 }
 
-/* No hover on touch screens, and room to spare on small ones: always show the names */
+/* Show names even without a hover. */
 @media (hover: none), (max-width: 760px) {
     .icon-btn .label {
         max-width: 160px;
@@ -672,10 +331,49 @@ body.games-open .dig.records {
     }
 }
 
+/* On phones a tall column of buttons would cover the cases on the left. */
+@media (max-width: 760px) {
+    .home-actions.icon-menu {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 6px;
+        margin: -28px -18px 0;
+        max-width: 390px;
+    }
+
+    .icon-menu > .icon-btn,
+    .display-group .icon-btn {
+        width: 100%;
+        padding: 0 4px;
+        justify-content: center;
+        font-size: clamp(11px, 3.2vw, 12px);
+    }
+
+    .icon-menu .icon-btn .icon {
+        width: clamp(16px, 5vw, 20px);
+        height: auto;
+    }
+
+    .icon-menu .icon-btn .label {
+        margin-left: 4px;
+    }
+
+    #edit-shelf .label span {
+        display: none;
+    }
+
+    .icon-menu .account-group {
+        grid-column: 1 / -1;
+    }
+
+    .icon-menu .display-menu {
+        left: auto;
+        right: -6px;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
-    .icon-btn .label,
-    .dig,
-    .at-home .dig {
+    .icon-btn .label {
         transition: none;
     }
 }
@@ -1684,4 +1382,567 @@ body.games-open .dig.records {
 
 .dark-room .home-info p {
     color: #b8b5ad;
+}
+
+/* Search cards sit in the same spot as the shelf editor. */
+dialog::backdrop {
+    background: transparent;
+}
+
+.add-card {
+    margin: auto auto auto 42px;
+    width: 328px;
+    max-width: calc(100vw - 32px);
+    height: 620px;
+    max-height: calc(100dvh - 60px);
+    padding: 0;
+    border: 1px solid #e6e6e6;
+    border-radius: 14px;
+    background: #fff;
+    color: #1c1c1c;
+    box-shadow: 0 10px 30px rgba(29, 28, 26, 0.1);
+    font: 12px ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+.add-card[open] {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+body:has(.add-card[open]) .icon-menu {
+    visibility: hidden;
+}
+
+.add-card header {
+    padding: 10px 16px 14px;
+    border-bottom: 1px solid #ececec;
+}
+
+.add-heading-row,
+#search-form {
+    display: flex;
+    align-items: center;
+}
+
+.add-heading-row h2 {
+    margin: 0 auto 0 0;
+}
+
+#clear-selected,
+#show-selected {
+    font: inherit;
+    font-size: 11px;
+    padding: 5px 9px;
+    color: #555;
+    background: #f2f2f2;
+    border-radius: 20px;
+}
+
+#clear-selected {
+    margin-right: 4px;
+    background: transparent;
+}
+
+#clear-selected:hover,
+#show-selected:hover,
+#show-selected[aria-pressed="true"] {
+    background: #e7e7e7;
+    color: #1c1c1c;
+}
+
+.close-button,
+#search-form button {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    color: #666;
+    border-radius: 50%;
+    background: transparent;
+}
+
+.close-button svg,
+#search-form svg {
+    width: 17px;
+    height: 17px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.65;
+    stroke-linecap: round;
+}
+
+#add-close {
+    margin: 0 -7px 0 4px;
+}
+
+#add-close:hover,
+#search-form button:hover {
+    background: #eee;
+    color: #111;
+}
+
+#search-form {
+    margin-top: 7px;
+    background: #f5f5f5;
+    border-radius: 20px;
+    padding: 2px 3px 2px 14px;
+}
+
+#search-form:focus-within {
+    box-shadow: inset 0 0 0 1px #bcbcbc;
+}
+
+#search-input {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    line-height: 32px;
+    outline: none;
+}
+
+.add-list {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    padding: 6px 8px;
+}
+
+#search-status {
+    margin: 16px 8px;
+    font-size: 11px;
+    line-height: 1.6;
+    color: #666;
+}
+
+#search-status:empty {
+    display: none;
+}
+
+.result {
+    display: flex;
+    align-items: center;
+    text-align: left;
+    gap: 12px;
+    width: 100%;
+    padding: 9px 10px 9px 8px;
+    font: inherit;
+    color: inherit;
+    background: transparent;
+    border-radius: 9px;
+}
+
+.result:hover:not(:disabled),
+.result:focus-visible {
+    background: #f4f4f4;
+}
+
+.result img {
+    width: 44px;
+    height: 44px;
+    object-fit: cover;
+    border-radius: 3px;
+    box-shadow: 0 1px 4px #0002;
+    background: #f1f1f1;
+}
+
+.add-card[data-kind="book"] img,
+.add-card[data-kind="game"] img {
+    width: 38px;
+    height: 54px;
+    margin-inline: 3px;
+}
+
+.result-info {
+    flex: 1;
+    min-width: 0;
+    line-height: 1.4;
+}
+
+.result-title,
+.result-artist {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow-wrap: anywhere;
+    overflow: hidden;
+}
+
+.result-artist {
+    margin-top: 2px;
+    font-size: 11px;
+    color: #737373;
+}
+
+.result-mark {
+    flex: none;
+    font-size: 10px;
+    color: #777;
+}
+
+.result:not(:disabled) .result-mark {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    color: #555;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1px #dadada;
+}
+
+.result[aria-pressed="false"] .result-mark::before {
+    content: "+";
+    font: 16px/1 Arial, sans-serif;
+}
+
+.result[aria-pressed="true"] .result-mark {
+    background: #1c1c1c;
+    box-shadow: none;
+}
+
+.result[aria-pressed="true"] .result-mark::before {
+    content: "";
+    width: 8px;
+    height: 4px;
+    margin-top: -2px;
+    border: solid white;
+    border-width: 0 0 1.5px 1.5px;
+    transform: rotate(-45deg);
+}
+
+.result:disabled {
+    cursor: default;
+    color: #777;
+}
+
+.result:disabled img {
+    opacity: 0.55;
+}
+
+.add-card .edit-footer button:disabled {
+    background: #eee;
+    color: #888;
+    cursor: default;
+}
+
+@media (max-width: 760px) {
+    .add-card {
+        margin: auto;
+        max-height: calc(100dvh - 32px);
+    }
+
+    #search-input {
+        font-size: 16px;
+    }
+}
+
+/* The closeup uses the existing WebGL canvas, with the controls in a modal
+   above it. Keep the shelf menu out of the scene until the case is put away. */
+body:has(#case-view[open]) .home-info,
+body:has(#case-view[open]) .room > :not(.shelf3d),
+body:has(#case-view[open]) .player {
+    visibility: hidden;
+}
+
+#case-view {
+    position: fixed;
+    inset: 0;
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    background: transparent;
+    color: #1c1c1c;
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+    --center: 46.5%;
+    --case-width: min(45vw, 71dvh);
+}
+
+#case-view[data-kind="game"] {
+    --case-width: min(39vw, 46dvh);
+}
+
+#case-close {
+    position: absolute;
+    right: 22px;
+    top: 20px;
+    z-index: 1;
+    width: 40px;
+    height: 40px;
+    color: inherit;
+    background: #f6f6f6;
+}
+
+#case-close svg {
+    width: 22px;
+    height: 22px;
+}
+
+#case-close:hover {
+    background: #eaeaea;
+}
+
+.case-layout {
+    position: absolute;
+    left: var(--center);
+    top: 46%;
+    transform: translate(-50%, -50%);
+    width: var(--case-width);
+}
+
+#case-object {
+    display: block;
+    width: 100%;
+    padding: 0;
+    background: transparent;
+    aspect-ratio: 14.2 / 12.5;
+    touch-action: none;
+    cursor: grab;
+}
+
+[data-kind="game"] #case-object {
+    aspect-ratio: 13.5 / 19;
+}
+
+#case-object:active {
+    cursor: grabbing;
+}
+
+.case-controls button {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    gap: clamp(10px, 1.8vw, 22px);
+    width: min(21vw, 222px);
+    left: calc(100% + 2.7vw);
+    top: 10%;
+    transform: translateY(-50%);
+    padding: 4px 0;
+    border-radius: 24px;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    font-family: inherit;
+}
+
+.case-controls [data-view="inside"] {
+    top: 64%;
+}
+
+.case-controls [data-view="art"] {
+    left: auto;
+    right: calc(100% + 2.7vw);
+    flex-direction: row-reverse;
+    top: 85%;
+    text-align: right;
+    width: min(20vw, 184px);
+}
+
+.case-controls strong,
+.case-controls small {
+    display: block;
+    font-size: clamp(12px, 1.22vw, 15px);
+    line-height: 1.35;
+    font-weight: 600;
+}
+
+.case-controls small {
+    margin-top: 5px;
+    font-size: clamp(11px, 1.07vw, 13px);
+    font-weight: 400;
+    color: #595959;
+}
+
+.case-plus {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: clamp(36px, 4vw, 48px);
+    aspect-ratio: 1;
+    background: #f7f7f7;
+    border: 1px solid #dedede;
+    border-radius: 50%;
+}
+
+.case-plus::before,
+.case-plus::after {
+    content: "";
+    grid-area: 1 / 1;
+    width: 28%;
+    height: 1px;
+    background: currentColor;
+}
+
+.case-plus::after {
+    transform: rotate(90deg);
+}
+
+.case-controls button:hover .case-plus,
+.case-controls button:focus-visible .case-plus {
+    background: #eaeaea;
+}
+
+.case-controls button[aria-pressed="true"] .case-plus {
+    background: #1c1c1c;
+    border-color: #1c1c1c;
+    color: #fff;
+}
+
+.case-controls button[aria-pressed="true"] .case-plus::after {
+    display: none;
+}
+
+.case-caption {
+    position: absolute;
+    bottom: 4.5%;
+    left: var(--center);
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    max-width: 65%;
+    width: max-content;
+}
+
+.case-caption > div {
+    min-width: 0;
+}
+
+.case-caption h2,
+.case-caption p {
+    margin: 0;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    font-size: 14px;
+    line-height: 1.5;
+    font-weight: 600;
+}
+
+.case-caption p {
+    font-size: 12px;
+    font-weight: 400;
+    color: #666;
+}
+
+#case-preview {
+    flex: none;
+    padding: 8px 13px;
+    border: 1px solid #dcdcdc;
+    border-radius: 24px;
+    font-family: inherit;
+    font-size: 12px;
+    color: inherit;
+    background: #fff;
+}
+
+#case-preview:hover {
+    background: #f3f3f3;
+}
+
+@media (max-width: 860px) and (min-height: 501px), (max-width: 480px) {
+    #case-view,
+    #case-view[data-kind="game"] {
+        --center: 50%;
+        --case-width: min(80vw, 57dvh);
+    }
+
+    #case-view[data-kind="game"] {
+        --case-width: min(68vw, 36dvh);
+    }
+
+    #case-close {
+        right: 14px;
+        top: 14px;
+    }
+
+    .case-layout {
+        top: 39%;
+    }
+
+    .case-controls {
+        position: absolute;
+        display: flex;
+        top: calc(100% + 6dvh);
+        left: 50%;
+        transform: translateX(-50%);
+        width: min(100vw, 480px);
+    }
+
+    .case-controls button,
+    .case-controls [data-view="art"] {
+        position: static;
+        width: 33.333%;
+        flex-direction: column;
+        gap: 7px;
+        text-align: center;
+        transform: none;
+    }
+
+    .case-controls small {
+        display: none;
+    }
+
+    .case-caption {
+        bottom: max(4dvh, env(safe-area-inset-bottom));
+        max-width: calc(100% - 40px);
+    }
+}
+
+@media (max-height: 500px) {
+    .case-controls strong {
+        font-size: 11px;
+    }
+
+    .case-controls small,
+    #case-song {
+        display: none;
+    }
+
+    #case-close {
+        right: 12px;
+        top: 10px;
+        width: 32px;
+        height: 32px;
+    }
+
+    .case-caption {
+        bottom: 2%;
+    }
+}
+
+@media (max-width: 480px) and (max-height: 500px) {
+    #case-view,
+    #case-view[data-kind="game"] {
+        --case-width: min(65vw, 45dvh);
+    }
+
+    #case-view[data-kind="game"] {
+        --case-width: 28dvh;
+    }
+
+    .case-layout {
+        top: 32%;
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .case-plus {
+        transition: background 0.16s;
+    }
+
+    .add-card[open],
+    #case-view[open] {
+        animation: fade-in 0.18s ease-out;
+    }
 }
