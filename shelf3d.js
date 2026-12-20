@@ -863,11 +863,70 @@ function magazineCover(n) {
     return coverMaterials[file];
 }
 
+// No magazine comes with a picture of its spine or back, so both are made from the cover.
+// A real cover wraps round the spine, so the spine is the cover's left edge, stretched across.
+// The back is the cover blurred right out and darkened: just its colours, like a back page.
+// Until the cover has loaded they're plain pages. By the cover's file, like coverMaterials.
+const SPINE_STRIP = 0.04; // how much of the cover's left edge the spine is made from
+const edgeMaterials = {};
+function magazineEdges(n) {
+    const file = MAGAZINES[n].cover;
+    if (edgeMaterials[file]) return edgeMaterials[file];
+
+    function canvas(width, height) {
+        const c = document.createElement("canvas");
+        c.width = width;
+        c.height = height;
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#f2f0ea"; // pages, until the cover loads
+        ctx.fillRect(0, 0, width, height);
+        return c;
+    }
+    // The spine runs up a standing magazine, but along one lying in a pile
+    const upright = canvas(4, 128), along = canvas(128, 4), back = canvas(96, 128);
+    const textures = [upright, along, back].map(function (c) {
+        return new THREE.CanvasTexture(c);
+    });
+    const edges = { spine: paper(textures[0]), spineAlong: paper(textures[1]), back: paper(textures[2]) };
+    edgeMaterials[file] = edges;
+
+    const image = new Image();
+    image.crossOrigin = "anonymous";
+    image.onload = function () {
+        const w = image.naturalWidth, h = image.naturalHeight;
+        const strip = Math.max(1, Math.round(w * SPINE_STRIP));
+        upright.getContext("2d").drawImage(image, 0, 0, strip, h, 0, 0, upright.width, upright.height);
+        // Turned a quarter, so the cover's top runs to the left
+        const ctx = along.getContext("2d");
+        ctx.save();
+        ctx.translate(0, along.height);
+        ctx.rotate(-Math.PI / 2);
+        ctx.drawImage(image, 0, 0, strip, h, 0, 0, along.height, along.width);
+        ctx.restore();
+        // Shrunk to a few pixels and stretched back out, which blurs it the same in every browser
+        const tiny = document.createElement("canvas");
+        tiny.width = 6;
+        tiny.height = 8;
+        tiny.getContext("2d").drawImage(image, 0, 0, tiny.width, tiny.height);
+        const bctx = back.getContext("2d");
+        bctx.imageSmoothingEnabled = true;
+        bctx.imageSmoothingQuality = "high";
+        bctx.drawImage(tiny, 0, 0, back.width, back.height);
+        bctx.fillStyle = "rgba(0, 0, 0, 0.22)";
+        bctx.fillRect(0, 0, back.width, back.height);
+        for (const t of textures) t.needsUpdate = true;
+    };
+    image.src = corsCover(file);
+    return edges;
+}
+
 // A magazine standing on the shelf with its bottom edge just in front of the lip, tipped
 // back as if against a wall, showing cover number n (from MAGAZINES)
 function makeMagazine(n) {
     // A box has 6 faces: right, left, top, bottom, front (facing you), back
-    const faces = [pagesWhite, pagesWhite, pagesWhite, pagesWhite, magazineCover(n), pagesWhite];
+    // (the spine down its left side, like the cover's left edge)
+    const edges = magazineEdges(n);
+    const faces = [pagesWhite, edges.spine, pagesWhite, pagesWhite, magazineCover(n), edges.back];
     const magazine = new THREE.Mesh(new THREE.BoxGeometry(MAGAZINE_W, MAGAZINE_H, MAGAZINE_THICK), faces);
     magazine.position.set(0, MAGAZINE_H / 2, MAGAZINE_THICK / 2); // standing on its bottom edge
     magazine.castShadow = true;
@@ -892,8 +951,10 @@ function makeMagazinePile(top) {
 
     const pile = new THREE.Group();
     order.forEach(function (n, k) {
-        // Lying flat, the cover is the top face: right, left, top, bottom, front, back
-        const faces = [pagesWhite, pagesWhite, magazineCover(n), pagesWhite, pagesWhite, pagesWhite];
+        // Lying flat, the cover is the top face: right, left, top, bottom, front, back.
+        // Turned long side along the shelf, its left side (the spine) faces you.
+        const edges = magazineEdges(n);
+        const faces = [pagesWhite, edges.spineAlong, magazineCover(n), edges.back, pagesWhite, pagesWhite];
         const magazine = new THREE.Mesh(new THREE.BoxGeometry(MAGAZINE_W, PILE_MAGAZINE_THICK, MAGAZINE_H), faces);
         magazine.rotation.y = Math.PI / 2 + wobble(n + 3) * 0.1; // long side along the shelf, a little crooked
         magazine.position.set(wobble(n + 11) * 0.8, k * PILE_MAGAZINE_THICK + PILE_MAGAZINE_THICK / 2, 0);
