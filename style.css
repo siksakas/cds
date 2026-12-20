@@ -1317,14 +1317,170 @@ body.games-open .dig.records {
     display: none !important;
 }
 
-.home.visiting .visit-bar {
+.home.visiting:not(.replaying) .visit-bar {
     display: flex !important;
+    margin-top: 16px;
+}
+
+.home.visiting .home-info {
+    top: 40px;
+    left: 44px;
+    transform: none;
+    width: min(340px, calc(100% - 88px));
+}
+
+.home.visiting h2 {
+    font-size: clamp(24px, 3vw, 32px);
+    font-weight: 700;
+    line-height: 1.12;
+    letter-spacing: -0.035em;
+    overflow-wrap: anywhere;
+    margin: 0;
 }
 
 .home-info .visit-note {
-    margin: -6px 0 14px;
-    font-size: 12px;
-    color: #8a877f;
+    margin: 5px 0 0;
+    overflow-wrap: anywhere;
+}
+
+/* The same replay is available on your shelf and on a shared link. */
+.replay-button,
+.replay-controls {
+    position: absolute;
+    z-index: 3;
+    font: 12px ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    color: #1d1c1a;
+    background: #fff;
+    border: 1px solid #e2e0da;
+    border-radius: 999px;
+    align-items: center;
+    gap: 8px;
+}
+
+.replay-button:not([hidden]),
+.replay-controls:not([hidden]) {
+    display: flex;
+}
+
+.replay-button {
+    top: 40px;
+    right: 44px;
+    padding: 0 15px;
+    height: 40px;
+}
+
+.home:has(.edit-panel:not([hidden]), .shelf-loading:not(.done)) .replay-button,
+.home.replaying .replay-button,
+.home.replaying .icon-menu,
+.replay-controls:not(.paused) .play-icon,
+.replay-controls.paused .pause-icon {
+    display: none;
+}
+
+.replay-button svg,
+.replay-controls svg {
+    width: 18px;
+    height: 18px;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.replay-controls {
+    bottom: max(32px, env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 6px;
+    width: min(410px, 100% - 48px);
+    box-shadow: 0 6px 24px rgb(29 28 26 / 10%);
+}
+
+.replay-controls button {
+    display: grid;
+    place-items: center;
+    flex: none;
+    min-width: 40px;
+    height: 40px;
+    padding: 0;
+    background: transparent;
+    border-radius: 999px;
+    font: inherit;
+}
+
+.replay-button:hover,
+.replay-controls button:hover {
+    background: #f4f3ef;
+}
+
+#replay-toggle {
+    background: #1d1c1a;
+    color: #fff;
+}
+
+#replay-toggle:hover {
+    background: #3a3935;
+}
+
+#replay-done {
+    padding: 0 12px;
+}
+
+#replay-position {
+    flex: 1;
+    min-width: 0;
+    height: 36px;
+    margin: 0;
+    cursor: pointer;
+    accent-color: #1d1c1a;
+}
+
+.home.replaying .player {
+    bottom: 102px;
+}
+
+@media (max-width: 760px) {
+    .home.visiting .home-info {
+        top: 30px;
+        left: 28px;
+        width: calc(100% - 56px);
+    }
+
+    .home.visiting h2,
+    .home-info .visit-note {
+        max-width: calc(100% - 100px);
+    }
+
+    .home.visiting .visit-bar {
+        gap: 6px;
+    }
+
+    .visit-bar button {
+        padding: 9px 11px;
+    }
+
+    .replay-button {
+        top: 28px;
+        right: 26px;
+        padding: 0 11px;
+        gap: 5px;
+    }
+
+    .replay-controls {
+        gap: 4px;
+    }
+}
+
+@media (max-width: 380px) {
+    .visit-bar button {
+        font-size: 11px;
+        padding-inline: 8px;
+    }
+
+    #replay-time {
+        display: none;
+    }
 }
 
 /* Your name, under the list of shelves */

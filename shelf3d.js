@@ -20,6 +20,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { makeFrame, dividerXs, onPartsLoaded, BOARD as DIVIDER_T } from "./frames.js";
+import { buildReplay, createReplay } from "./replay.js";
 
 const canvas = document.getElementById("shelf3d");
 const listEl = document.getElementById("shelf");
@@ -61,6 +62,7 @@ const PICK_RISE = 2.5;  // how far a picked magazine (or pile of them) rises, in
 const DROP = 22;        // how high a newly bought case falls from
 const DROP_WAIT = 650;  // ms before the first new case falls: the store has slid away by then (style.css)
 const DROP_EACH = 160;  // ms between one new case falling and the next
+const DROP_DECAY = 0.88;
 
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -1535,8 +1537,18 @@ function fitsBetweenDividers(row, length) {
 }
 
 let keepView = false; // set by drop(): the shelf may grow, but the camera stays where it is
+let shelfFrameModel;
+const replay = createReplay(function () {
+    hovered = hoveredThing = null;
+    hideTip();
+    return buildReplay(shelfFrameModel, piles, things, {
+        drop: DROP, stagger: DROP_EACH, dropDecay: DROP_DECAY, slideEase: SLIDE_EASE,
+        rowSpace: ROW_GAP - SHELF_H, hasTop: frameType() === "cubby", reduced: reduceMotion,
+    });
+}, frameView);
 
 function drawShelf3d(items, justBought) {
+    replay.finish();
     fitCanvas();
     world.clear();
     const before = cases; // so a case that's still there keeps how far it's lifted and pulled out
@@ -1646,6 +1658,7 @@ function drawShelf3d(items, justBought) {
         shadowMaterial: shelfShadow,
     });
     world.add(frame.group);
+    shelfFrameModel = frame;
     frameBox = frame.box;
 
     layout.shelves.forEach(function (shelf, row) {
@@ -1799,6 +1812,8 @@ function drawShelf3d(items, justBought) {
         things.push(entry);
     });
 
+    document.getElementById("replay-shelf").hidden = !piles.length && !things.length;
+
     // Only re-aim the camera when the shelves change size, so adding or removing
     // a case doesn't jump the view around
     if (length !== shelfLength || rows !== shelfRows || frameType() !== shelfFrame) {
@@ -1856,13 +1871,43 @@ function aimCamera() {
     sun.shadow.camera.updateProjectionMatrix();
 }
 
-// The text and buttons float over the left of the canvas (style.css). On wide screens the
-// view is moved right by half their width, so the shelf sits in the middle of the space
-// beside them. On small screens the text is across the top, so the view stays centred.
+// Only the personal shelf has a menu down the left side.
 const TEXT_SPACE = 390; // px, from the left of the canvas to the right edge of the text
+const homeInfo = document.querySelector(".home-info");
+let viewSlide = null;
 
 function textSpace() {
-    return window.innerWidth > 760 ? TEXT_SPACE : 0;
+    return !visiting && window.innerWidth > 760 ? TEXT_SPACE : 0;
+}
+
+// Centre the view between the heading and playback controls. Change only the
+// projection, so starting and stopping replay preserves the user's orbit and zoom.
+function frameView(animate = false) {
+    const width = canvas.clientWidth, height = canvas.clientHeight;
+    if (!width || !height) return;
+    const left = replay.active ? 0 : textSpace();
+    const top = visiting ? Math.min(homeInfo.getBoundingClientRect().bottom, height / 2) : 0;
+    const bottom = replay.active ? height + 10 - document.getElementById("replay-controls").getBoundingClientRect().top : 0;
+    const room = Math.max(height * 0.4, height - top - bottom);
+    const original = Math.min(width - textSpace(), height);
+    const zoom = Math.min(width - left, room) / original;
+    const x = -left / 2, y = (bottom - top) / 2;
+    viewSlide = null;
+    if (animate && !reduceMotion && camera.view) {
+        // Ease the shelf back beside the menu when the replay ends.
+        const start = performance.now(), fromZoom = camera.zoom;
+        const { offsetX, offsetY } = camera.view;
+        viewSlide = function (now) {
+            const t = THREE.MathUtils.clamp((now - start) / 340, 0, 1);
+            const mix = (a, b) => THREE.MathUtils.lerp(a, b, t * t * (3 - 2 * t));
+            camera.zoom = mix(fromZoom, zoom);
+            camera.setViewOffset(width, height, mix(offsetX, x), mix(offsetY, y), width, height);
+            if (t === 1) viewSlide = null;
+        };
+    } else {
+        camera.zoom = zoom;
+        camera.setViewOffset(width, height, x, y, width, height);
+    }
 }
 
 // Make the drawing match the canvas's size on the page
@@ -1871,10 +1916,7 @@ function fitCanvas() {
     const height = canvas.clientHeight;
     if (width === 0 || height === 0) return; // not on screen yet
     renderer.setSize(width, height, false);
-    camera.aspect = width / height;
-    // Look through a window shifted left, so everything shows up shifted right
-    camera.setViewOffset(width, height, -textSpace() / 2, 0, width, height);
-    camera.updateProjectionMatrix();
+    frameView();
 }
 
 window.addEventListener("resize", function () {
@@ -1891,6 +1933,16 @@ renderer.setAnimationLoop(function () {
     if (!document.body.classList.contains("at-home")) return; // the store is covering the shelf
 
     const now = performance.now();
+    if (replay.active) replay.tick(now);
+    else animateContents(now);
+    if (viewSlide) viewSlide(now);
+
+    controls.update();
+    renderer.render(scene, camera);
+    frameHovered();
+});
+
+function animateContents(now) {
     for (const c of cases) {
         if (!c) continue;
         const held = dragging && dragging.moved && dragging.parts.includes(c);
@@ -1912,7 +1964,7 @@ renderer.setAnimationLoop(function () {
             c.pull += (pullGoal - c.pull) * 0.2;
             if (now >= c.dropAt) {
                 c.group.visible = true;
-                c.drop *= 0.88;
+                c.drop *= DROP_DECAY;
             }
         }
 
@@ -1958,11 +2010,7 @@ renderer.setAnimationLoop(function () {
         t.group.position.y = t.restY + t.slideY + t.lift + (held ? dragging.dy : 0);
         t.group.position.z = t.restZ + t.pull;
     }
-
-    controls.update();
-    renderer.render(scene, camera);
-    frameHovered();
-});
+}
 
 // ---------- Pointing and clicking ----------
 //
@@ -2050,6 +2098,7 @@ function nearestCase(event) {
 
 // What's under the pointer: { case }, { thing }, { shelf } or null
 function whatsAt(event) {
+    if (replay.active) return null;
     aim(event);
     const hits = raycaster.intersectObjects(world.children, true);
     let shelf = null;

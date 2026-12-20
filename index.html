@@ -25,7 +25,7 @@
          map at the bottom) each time you deploy, to today's date, say:
            sed -i '' "s/?v=[0-9][0-9]*/?v=$(date +%Y%m%d%H%M)/g" index.html
          (On Firebase Hosting, firebase.json already makes browsers check every time.) -->
-    <link rel="stylesheet" href="style.css?v=20261222" />
+    <link rel="stylesheet" href="style.css?v=20261225" />
     <!-- Marker handwriting, for Polaroid captions (shelf3d.js) -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -120,11 +120,11 @@
     <!-- Home: after checking out, your records go up on your own shelf (built by shelf.js) -->
     <section class="home" id="home" aria-labelledby="home-title" hidden>
       <div class="home-info">
-        <h2 id="home-title" tabindex="-1"></h2>
+        <h2 id="home-title" tabindex="-1" aria-live="polite" dir="auto"></h2>
         <!-- Shown while looking at someone's shared shelf (shelves.js): its name, and what to do with it -->
-        <p class="visit-note" id="visit-note" hidden></p>
+        <p class="visit-note" id="visit-note" dir="auto" hidden></p>
         <div class="home-actions visit-bar" id="visit-bar">
-          <button type="button" id="keep-shared">Add to my shelves</button>
+          <button type="button" id="keep-shared" hidden>Add to my shelves</button>
           <button type="button" class="ghost" id="leave-shared">Go to my shelf</button>
         </div>
         <!-- Menu: icons whose names slide out on hover or keyboard focus.
@@ -323,6 +323,22 @@
           </div>
         </div>
       </div>
+      <button type="button" class="replay-button" id="replay-shelf" aria-label="Replay shelf" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3.5 10a9 9 0 1 1 .8 6"/><path d="M10.5 8.5v7l5-3.5z" fill="currentColor" stroke="none"/></svg>
+        Replay
+      </button>
+      <div class="replay-controls" id="replay-controls" role="group" aria-label="Shelf replay" hidden>
+        <button type="button" id="replay-toggle" aria-label="Pause replay" title="Pause replay">
+          <svg class="pause-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" stroke-width="3"/></svg>
+          <svg class="play-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" fill="currentColor" stroke="none"/></svg>
+        </button>
+        <button type="button" id="replay-restart" aria-label="Restart replay" title="Restart replay">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3.5 10a9 9 0 1 1 .8 6"/></svg>
+        </button>
+        <input type="range" id="replay-position" min="0" value="0" step="any" aria-label="Replay position" />
+        <span id="replay-time" aria-hidden="true"></span>
+        <button type="button" id="replay-done" aria-label="End replay" aria-keyshortcuts="Escape">Done</button>
+      </div>
       <div class="room">
         <div class="shelf" id="shelf"></div>
         <!-- The shelf in 3D (drawn by shelf3d.js); the hidden list above is for keyboards and screen readers -->
@@ -354,8 +370,8 @@
     <script src="music.js?v=20261215"></script>
     <script src="book.js?v=20261215"></script>
     <script src="games.js?v=20261217"></script>
-    <script src="shelf.js?v=20261220"></script>
-    <script src="shelves.js?v=20261215"></script>
+    <script src="shelf.js?v=20261225"></script>
+    <script src="shelves.js?v=20261225"></script>
     <script src="player.js?v=20261215"></script>
     <script type="importmap">
       {
@@ -363,12 +379,13 @@
           "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
           "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
           "./frames.js": "./frames.js?v=20261215",
+          "./replay.js": "./replay.js?v=20261225",
           "./firebase-app.js": "./firebase-app.js?v=20261215",
           "./firebase-config.js": "./firebase-config.js?v=20261215"
         }
       }
     </script>
-    <script type="module" src="shelf3d.js?v=20261219"></script>
+    <script type="module" src="shelf3d.js?v=20261225"></script>
     <script type="module" src="share.js?v=20261215"></script>
     <script type="module" src="account.js?v=20261215"></script>
   </body>
