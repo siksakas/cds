@@ -17,6 +17,7 @@
 
 import * as THREE from "three";
 import { showCase, drawCase } from "./case-view.js";
+import { updateDiscman } from "./discman.js";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -276,9 +277,6 @@ function spineMaterial(record) {
     return paper(picture);
 }
 
-// Tracklists from iTunes (api.js), kept so each album is only asked for once
-const tracklists = {};
-
 // The card behind the clear back: the cover's average colour, with the tracklist on it
 function backCardMaterial(record) {
     const c = document.createElement("canvas");
@@ -326,8 +324,7 @@ function backCardMaterial(record) {
     cover.src = record.cover;
 
     if (record.id) {
-        if (!tracklists[record.id]) tracklists[record.id] = getTracks(record.id);
-        tracklists[record.id]
+        albumTracks(record.id)
             .then(function (list) {
                 tracks = list;
                 draw();
@@ -802,6 +799,8 @@ function makeGameCase(game, parts) {
 }
 
 // ---------- Things you can put on a shelf (THINGS in shelf.js) ----------
+
+let discman = null;
 
 // The models load in the background. Until one is ready, the shelf is drawn without it;
 // once it's ready, the shelf is drawn again.
@@ -2075,6 +2074,7 @@ function slideDoor(row) {
 let keepView = false; // set by drop(): the shelf may grow, but the camera stays where it is
 let shelfFrameModel;
 const replay = createReplay(function () {
+    setChoosingCD(false);
     hovered = hoveredThing = null;
     hideTip();
     return buildReplay(shelfFrameModel, piles, things, {
@@ -2371,6 +2371,8 @@ function drawShelf3d(items, justBought) {
         things.push(entry);
     });
 
+    discman = things.find(t => t.thing.kind === "discman");
+
     // Glass doors, on the shelves that have one. A door that was already there keeps
     // where it is (it may be sliding), unless the shelf changed length.
     const doorsBefore = doors;
@@ -2607,6 +2609,9 @@ renderer.setAnimationLoop(function () {
     const now = performance.now();
     if (replay.active) replay.tick(now);
     else animateContents(now);
+    const cover = discman && discRecord && caseLooks(discRecord).cover;
+    const seconds = cover && !reduceMotion ? discElapsed + audio.currentTime : 0;
+    updateDiscman(discman?.group, cover, seconds, renderer, scene.environment, now);
     if (viewSlide) viewSlide(now);
 
     moveCamera();
@@ -2868,7 +2873,10 @@ function describe(event, what) {
     if (what && what.case) {
         const c = what.case;
         const name = c.record.title + " · " + (isGame(c.record) ? gameLine(c.record) : c.record.artist || c.record.author || "");
-        if (!editing) return showTip(event, name, "Click for a closer look");
+        if (!editing) {
+            const play = choosingCD && !isGame(c.record);
+            return showTip(event, name, play ? "Click to play on the Discman" : "Click for a closer look");
+        }
         const n = picked.length + pickedThings.length;
         if (pickMode === "pile") {
             const count = c.pile.parts.length;
@@ -2884,6 +2892,9 @@ function describe(event, what) {
         return showTip(event, name, "Click to pick · drag to move its pile");
     }
     if (what && what.door !== undefined) return showTip(event, "Glass door", "Click to slide it across");
+    if (!editing && discman && what?.thing === discman) {
+        return showTip(event, "Discman", choosingCD ? "Click to cancel" : "Click to choose a CD");
+    }
     if (what && what.thing && !editing) return showTip(event, thingName(what.thing.thing));
     if (what && what.thing && editing) {
         const n = picked.length + pickedThings.length;
@@ -2956,6 +2967,7 @@ function frameHovered() {
     if (!dragging && !marquee) {
         if (hovered) entries = editing && pickMode === "pile" ? hovered.pile.parts : [hovered];
         else if (hoveredThing) entries = [hoveredThing];
+        else if (choosingCD && discman && !turning) entries = [discman];
     }
     if (entries.length === 0) {
         frameEl.classList.remove("show");
@@ -3565,7 +3577,7 @@ canvas.addEventListener("pointermove", function (event) {
 
     if (editing && (hovered || hoveredThing)) canvas.style.cursor = "grab"; // press and drag to move it
     else if (editing) canvas.style.cursor = what && what.shelf !== undefined ? "pointer" : "crosshair";
-    else if (hovered || (what && what.door !== undefined)) canvas.style.cursor = "pointer";
+    else if (hovered || (discman && hoveredThing === discman) || (what && what.door !== undefined)) canvas.style.cursor = "pointer";
     else canvas.style.cursor = "grab";
 });
 
@@ -3575,13 +3587,17 @@ canvas.addEventListener("pointerleave", function () {
     hideTip();
 });
 
-// Use a fresh model with the same cached cover materials. The copy can turn freely
-// without disturbing the pose of the case in its pile or the shelf camera.
+// Both the canvas and the keyboard buttons come here. The Discman takes the
+// next CD directly. Otherwise show a fresh, freely rotatable copy of the case.
 window.openCase = function (record) {
     hovered = null;
     hoveredThing = null;
     hideTip();
     frameHovered();
+    if (choosingCD) {
+        setChoosingCD(false);
+        if (!isGame(record)) return playRecord(record, true);
+    }
     const parts = {};
     const model = makeCase(record, parts);
     showCase(record, model, parts, caseSize(recordKey(record)), reduceMotion);
@@ -3652,7 +3668,10 @@ canvas.addEventListener("click", function (event) {
         describe(event, what);
         return;
     }
-    if (!editing) return;
+    if (!editing) {
+        setChoosingCD(!choosingCD && what?.thing?.thing.kind === "discman");
+        return;
+    }
     if (what && what.thing) {
         const t = what.thing.index;
         if (event.shiftKey || event.metaKey || event.ctrlKey) toggleThingPick(t); // in shelf.js

@@ -347,9 +347,27 @@ function tidyLayout() {
     saveLayout();
 }
 
+// The Discman takes one CD at a time. This choice is separate from edit-mode
+// picks and never goes into the saved shelf.
+let choosingCD = false;
+const discmanPrompt = document.getElementById("discman-prompt");
+function setChoosingCD(on) {
+    if (choosingCD === on) return;
+    choosingCD = on;
+    discmanPrompt.hidden = !on;
+    if (on) {
+        discmanPrompt.querySelector("span").textContent = owned.some(record => !isGame(record))
+            ? "Choose a CD to play" : "No CDs on this shelf";
+    }
+    const button = shelfEl.querySelector('[data-kind="discman"]');
+    if (button) button.setAttribute("aria-pressed", String(on));
+}
+discmanPrompt.querySelector("button").addEventListener("click", () => setChoosingCD(false));
+
 // ---------- Drawing the shelf ----------
 
 function renderShelf(justBought) {
+    setChoosingCD(false);
     tidyLayout();
     const items = shelfItems();
 
@@ -381,10 +399,12 @@ function renderShelf(justBought) {
         button.type = "button";
         button.classList.add("shelf-thing");
         button.dataset.thing = t;
+        button.dataset.kind = thing.kind;
         button.textContent = thingName(thing);
         button.setAttribute("aria-pressed", "false");
         button.addEventListener("click", function () {
             if (editing) toggleThingPick(t);
+            else if (thing.kind === "discman") setChoosingCD(!choosingCD);
         });
         shelfEl.appendChild(button);
     });
@@ -415,6 +435,7 @@ function renderShelf(justBought) {
 
 function setEditing(on) {
     if (on && (visiting || homeEl.classList.contains("replaying"))) return;
+    setChoosingCD(false);
     // shelves.js: one panel at a time (it loads after this file, so it may not be there yet)
     if (typeof closeShelvesPanel === "function") closeShelvesPanel();
     editing = on;
@@ -1021,7 +1042,8 @@ function showPicked() {
         buttons[i].setAttribute("aria-pressed", picked.includes(i) ? "true" : "false");
     }
     for (const button of shelfEl.querySelectorAll(".shelf-thing")) {
-        button.setAttribute("aria-pressed", pickedThings.includes(Number(button.dataset.thing)) ? "true" : "false");
+        const selected = editing ? pickedThings.includes(Number(button.dataset.thing)) : choosingCD && button.dataset.kind === "discman";
+        button.setAttribute("aria-pressed", String(selected));
     }
     const count = picked.length + pickedThings.length; // records and things
     removeButton.disabled = count === 0;
@@ -1114,7 +1136,10 @@ document.addEventListener("keydown", function (event) {
     if (document.querySelector("dialog[open]")) return;
     if (event.target.closest("input, textarea, select, [contenteditable]")) return;
     const key = event.key.toLowerCase();
-    if (key === "`" && window.toggleShadows) {
+    if (key === "escape" && choosingCD) {
+        event.preventDefault();
+        setChoosingCD(false);
+    } else if (key === "`" && window.toggleShadows) {
         event.preventDefault();
         toggleShadows(); // shelf3d.js
     } else if (key === "v") {

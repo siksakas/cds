@@ -574,6 +574,51 @@ button[hidden] {
     clip-path: inset(50%);
 }
 
+/* Shown only while the Discman is waiting for a CD. */
+#discman-prompt:not([hidden]) {
+    position: absolute;
+    z-index: 3;
+    bottom: max(32px, env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 5px 5px 5px 16px;
+    border: 1px solid #ffffff30;
+    border-radius: 999px;
+    background: #1d1c1a;
+    box-shadow: 0 6px 24px #1d1c1a1a;
+    color: #fff;
+    font: 12px ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    white-space: nowrap;
+}
+
+#discman-prompt button {
+    display: grid;
+    place-items: center;
+    padding: 8px;
+    border-radius: 50%;
+    color: inherit;
+    background: transparent;
+}
+
+#discman-prompt button:hover {
+    background: #ffffff26;
+}
+
+@media (min-width: 761px) {
+    .home:has(.player.open) #discman-prompt {
+        left: max(520px, 50%);
+    }
+}
+
+@media (max-width: 760px) {
+    .home:has(#discman-prompt:not([hidden])) .player.open {
+        bottom: 94px;
+    }
+}
+
 /* ---------- The record player (player.js), bottom left of the shelf ----------
    Just the album: its cover, then its title, artist, year, genre and the song playing. */
 
@@ -626,6 +671,17 @@ button[hidden] {
     object-fit: cover;
     background: #efeee9;
     box-shadow: 0 2px 8px rgba(29, 28, 26, 0.12);
+}
+
+#player-discman {
+    flex: none;
+    width: 96px;
+    height: 96px;
+    margin: -8px;
+}
+
+#player-discman:not([hidden]) + .player-cover {
+    display: none;
 }
 
 /* The card itself, with an X in its top right corner */
@@ -1073,6 +1129,7 @@ button[hidden] {
     display: none;
 }
 
+#discman-prompt svg,
 .replay-button svg,
 .replay-controls svg {
     width: 18px;
@@ -2099,7 +2156,13 @@ body:has(#case-view[open]) .replay-button {
     }
 
     .add-card[open],
-    #case-view[open] {
+    #case-view[open]:not([inert]) {
         animation: fade-in 0.18s ease-out;
+    }
+
+    /* Clear the controls before the case slides past the caption. */
+    #case-view[open][inert] {
+        opacity: 0;
+        transition: opacity 0.14s ease-out;
     }
 }

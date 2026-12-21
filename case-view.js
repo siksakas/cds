@@ -2,6 +2,7 @@
 // an empty rectangle, which the camera matches even when the controls wrap below.
 import * as THREE from "three";
 
+const CLOSE_MS = 360;
 const dialog = document.getElementById("case-view");
 const stage = document.getElementById("case-object");
 const buttons = dialog.querySelectorAll("[data-view]");
@@ -56,6 +57,19 @@ function mesh(parent, geometry, material, x, y, z) {
     return part;
 }
 
+// Both the case and the Discman use the same printed disc. Only the case
+// has the toothed hub, and the Discman can swap labels between albums.
+export function makePrintedDisc(cover = silver) {
+    const disc = new THREE.Group();
+    mesh(disc, new THREE.RingGeometry(0.84, 5.97, 128), silver, 0, 0, 0);
+    const label = mesh(disc, new THREE.RingGeometry(1.32, 5.8, 128), cover, 0, 0, 0.025);
+    mesh(disc, new THREE.RingGeometry(0.85, 1.15, 96), edge, 0, 0, 0.04);
+    for (const r of [0.8, 1.14, 1.27, 5.94, 6.04]) {
+        mesh(disc, new THREE.TorusGeometry(r, 0.025, 8, 128), r === 6.04 ? rib : silver, 0, 0, 0.05);
+    }
+    return { disc, label };
+}
+
 // Fine details only needed at this scale. Everything here faces forward (+Z).
 function jewelCase(shell, parts, size) {
     const front = size.w / 2;
@@ -82,15 +96,9 @@ function jewelCase(shell, parts, size) {
     // The shelf model only needs a sliver of silver. Under the booklet, put the
     // actual cover art on a disc with a clear centre, metal rim and toothed hub.
     parts.disc.visible = false;
-    const disc = new THREE.Group();
+    const { disc } = makePrintedDisc(parts.cover.material);
     disc.position.set(-parts.cover.position.z, 0, parts.cover.position.x);
     shell.add(disc);
-    mesh(disc, new THREE.RingGeometry(0.84, 5.97, 128), silver, 0, 0, 0);
-    mesh(disc, new THREE.RingGeometry(1.32, 5.8, 128), parts.cover.material, 0, 0, 0.025);
-    mesh(disc, new THREE.RingGeometry(0.85, 1.15, 96), edge, 0, 0, 0.04);
-    for (const r of [0.8, 1.14, 1.27, 5.94, 6.04]) {
-        mesh(disc, new THREE.TorusGeometry(r, 0.025, 8, 128), r === 6.04 ? rib : silver, 0, 0, 0.05);
-    }
     const tooth = new THREE.BoxGeometry(0.16, 0.38, 0.15);
     for (let i = 0; i < 14; i++) {
         const angle = i * Math.PI / 7;
@@ -109,7 +117,8 @@ function fit() {
     if (!current || !dialog.open) return;
     const rect = stage.getBoundingClientRect();
     const w = dialog.clientWidth, h = dialog.clientHeight;
-    camera.setViewOffset(w, h, (w - rect.width) / 2 - rect.left, (h - rect.height) / 2 - rect.top, w, h);
+    current.offsetY = (h - rect.height) / 2 - rect.top;
+    camera.setViewOffset(w, h, (w - rect.width) / 2 - rect.left, current.offsetY, w, h);
     camera.position.z = current.size.h * h / (2 * rect.height * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
 }
 new ResizeObserver(fit).observe(stage);
@@ -163,7 +172,7 @@ export function showCase(record, model, parts, size, reduceMotion) {
     pivot.rotation.set(-0.12, 0.42, 0, "YXZ");
     pivot.scale.setScalar(reduceMotion ? 1 : 0.87);
 
-    current = { game, size, parts, shell, disc, art, reduceMotion };
+    current = { game, size, parts, shell, disc, art, reduceMotion, closeStart: null };
     const kind = game ? "game" : "cd";
     dialog.dataset.kind = kind;
     document.getElementById("case-title").textContent = record.title;
@@ -185,6 +194,16 @@ export function showCase(record, model, parts, size, reduceMotion) {
 export function drawCase(renderer, environment) {
     if (!dialog.open) return false;
     const c = current;
+    if (c.closeStart !== null) {
+        const t = (performance.now() - c.closeStart) / CLOSE_MS;
+        if (t >= 1) {
+            dialog.close();
+            return false; // draw the shelf in this same frame
+        }
+        // Slide the case and its shadow down one screen, whatever the current pose.
+        camera.view.offsetY = c.offsetY - camera.view.height * t * t;
+        camera.updateProjectionMatrix();
+    }
     scene.environment = environment;
     const speed = c.reduceMotion || drag ? 1 : 0.16;
     pivot.rotation.y += (c.yaw - pivot.rotation.y) * speed;
@@ -229,18 +248,37 @@ stage.addEventListener("click", event => {
     else select(current.view === "back" ? "front" : "back");
 });
 
-dialog.addEventListener("keydown", event => {
-    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+// The dialog loses focus while sliding out. Catch repeated Escapes until it's gone.
+document.addEventListener("keydown", event => {
+    if (!dialog.open) return;
+    if (event.key === "Escape") {
+        event.preventDefault();
+        closeCase();
+    } else if (!dialog.inert && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
         event.preventDefault();
         current.yaw += event.key === "ArrowLeft" ? -Math.PI / 2 : Math.PI / 2;
     }
 });
-dialog.addEventListener("click", event => {
-    if (event.target === dialog) dialog.close();
+
+function closeCase() {
+    if (!dialog.open || current.closeStart !== null) return;
+    if (current.reduceMotion) return dialog.close();
+    drag = null;
+    dialog.inert = true;
+    current.closeStart = performance.now();
+}
+
+dialog.addEventListener("cancel", event => {
+    event.preventDefault();
+    closeCase();
 });
-document.getElementById("case-close").addEventListener("click", () => dialog.close());
+dialog.addEventListener("click", event => {
+    if (event.target === dialog) closeCase();
+});
+document.getElementById("case-close").addEventListener("click", closeCase);
 
 function releaseCase() {
+    dialog.inert = false;
     drag = null;
     current = null;
     setPreviewRecord(null);
