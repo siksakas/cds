@@ -16,7 +16,7 @@
 // Meshy (https://www.meshy.ai) from reference photos, cleaned up in Blender.
 
 import * as THREE from "three";
-import { showCase, drawCase } from "./case-view.js";
+import { showCase, showMagazine, drawCase } from "./case-view.js";
 import { updateDiscman } from "./discman.js";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
@@ -3580,7 +3580,7 @@ canvas.addEventListener("pointermove", function (event) {
 
     if (editing && (hovered || hoveredThing)) canvas.style.cursor = "grab"; // press and drag to move it
     else if (editing) canvas.style.cursor = what && what.shelf !== undefined ? "pointer" : "crosshair";
-    else if (hovered || (discman && hoveredThing === discman) || (what && what.door !== undefined)) canvas.style.cursor = "pointer";
+    else if (hovered || (discman && hoveredThing === discman) || isMagazine(hoveredThing) || (what && what.door !== undefined)) canvas.style.cursor = "pointer";
     else canvas.style.cursor = "grab";
 });
 
@@ -3604,6 +3604,20 @@ window.openCase = function (record) {
     const parts = {};
     const model = makeCase(record, parts);
     showCase(record, model, parts, caseSize(recordKey(record)), reduceMotion);
+};
+
+// A magazine, or a pile of them (showing the one on top), opens the same closeup.
+function isMagazine(t) {
+    return Boolean(t) && (t.thing.kind === "magazine" || t.thing.kind === "pile");
+}
+window.openMagazine = function (n) {
+    hovered = null;
+    hoveredThing = null;
+    hideTip();
+    frameHovered();
+    const edges = magazineEdges(n);
+    showMagazine(MAGAZINES[n].title, { cover: magazineCover(n), spine: edges.spine, back: edges.back, pages: pagesWhite },
+        { w: MAGAZINE_THICK, h: MAGAZINE_H, d: MAGAZINE_W }, reduceMotion);
 };
 
 // While editing, clicking a case or a thing picks just it (shift-click adds to what's picked,
@@ -3672,6 +3686,7 @@ canvas.addEventListener("click", function (event) {
         return;
     }
     if (!editing) {
+        if (!choosingCD && isMagazine(what?.thing)) return openMagazine(what.thing.thing.cover);
         setChoosingCD(!choosingCD && what?.thing?.thing.kind === "discman");
         return;
     }

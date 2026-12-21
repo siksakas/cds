@@ -405,6 +405,7 @@ function renderShelf(justBought) {
         button.addEventListener("click", function () {
             if (editing) toggleThingPick(t);
             else if (thing.kind === "discman") setChoosingCD(!choosingCD);
+            else if ((thing.kind === "magazine" || thing.kind === "pile") && window.openMagazine) openMagazine(thing.cover); // shelf3d.js
         });
         shelfEl.appendChild(button);
     });

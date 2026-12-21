@@ -17,6 +17,11 @@ const labels = {
         inside: ["Spine", "Title and platform"],
         art: ["Box art", "View the cover artwork"],
     },
+    magazine: {
+        back: ["Back cover", "The back page"],
+        inside: ["Spine", "Where the cover wraps round"],
+        art: ["Cover", "A closer look at the cover"],
+    },
 };
 
 const scene = new THREE.Scene();
@@ -144,7 +149,7 @@ function select(view) {
     // angle so a drag through a full revolution never spins all the way back.
     let angle = 0.16;
     if (view === "back") angle = Math.PI - 0.12;
-    if (inside) angle = c.game ? Math.PI / 2 : 0.04;
+    if (inside) angle = c.game || c.magazine ? Math.PI / 2 : 0.04;
     if (view === "art") angle = 0;
     const turn = angle - pivot.rotation.y;
     c.yaw = pivot.rotation.y + Math.atan2(Math.sin(turn), Math.cos(turn));
@@ -180,17 +185,49 @@ export function showCase(record, model, parts, size, reduceMotion) {
 
     current = { game, size, parts, shell, disc, art, reduceMotion, closeStart: null };
     const kind = game ? "game" : "cd";
-    dialog.dataset.kind = kind;
-    document.getElementById("case-title").textContent = record.title;
-    document.getElementById("case-byline").textContent = game ? gameLine(record) :
-        [record.artist, record.year, record.genre].filter(Boolean).join(" · ");
-    setPreviewRecord(game ? null : record);
+    present(kind, record.title, game ? gameLine(record) :
+        [record.artist, record.year, record.genre].filter(Boolean).join(" · "), game ? null : record);
     for (const button of buttons) {
-        const [title, detail] = labels[kind][button.dataset.view];
-        button.querySelector("strong").textContent = title;
-        button.querySelector("small").textContent =
-            button.dataset.view === "art" && !game && !record.id ? "Cover artwork" : detail;
+        if (button.dataset.view === "art" && !game && !record.id) button.querySelector("small").textContent = "Cover artwork";
     }
+    select("front");
+    dialog.showModal();
+    fit();
+}
+
+// Fill in the caption and the three hotspots for this kind of thing.
+function present(kind, title, byline, record) {
+    dialog.dataset.kind = kind;
+    document.getElementById("case-title").textContent = title;
+    document.getElementById("case-byline").textContent = byline;
+    setPreviewRecord(record);
+    for (const button of buttons) {
+        const [label, detail] = labels[kind][button.dataset.view];
+        button.querySelector("strong").textContent = label;
+        button.querySelector("small").textContent = detail;
+    }
+}
+
+// A magazine, using the same cover, spine and back materials as on the shelf.
+// size: { w: thickness, h: height, d: width }, like a case's.
+export function showMagazine(title, materials, size, reduceMotion) {
+    if (current) releaseCase();
+    const { cover, spine, back, pages } = materials;
+    const shell = new THREE.Group();
+    // Faces: right, left (the spine), top, bottom, front (the cover), back
+    const block = mesh(shell, new THREE.BoxGeometry(size.d, size.h, size.w), [pages, spine, pages, pages, cover, back], 0, 0, 0);
+    block.castShadow = true;
+    const art = new THREE.Group();
+    mesh(art, new THREE.PlaneGeometry(size.d, size.h), cover, 0, 0, 0.04).castShadow = true;
+    const reverse = mesh(art, new THREE.PlaneGeometry(size.d, size.h), back, 0, 0, -0.04);
+    reverse.rotation.y = Math.PI;
+    reverse.castShadow = true;
+    pivot.add(shell, art);
+    pivot.rotation.set(-0.12, 0.42, 0, "YXZ");
+    pivot.scale.setScalar(reduceMotion ? 1 : 0.87);
+
+    current = { game: false, magazine: true, size, parts: {}, shell, disc: null, art, reduceMotion, closeStart: null };
+    present("magazine", title, "Magazine", null);
     select("front");
     dialog.showModal();
     fit();

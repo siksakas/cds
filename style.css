@@ -1881,7 +1881,8 @@ body:has(#case-view[open]:not([inert])) .replay-button {
     --case-width: min(45vw, 71dvh);
 }
 
-#case-view[data-kind="game"] {
+#case-view[data-kind="game"],
+#case-view[data-kind="magazine"] {
     --case-width: min(39vw, 46dvh);
 }
 
@@ -1925,6 +1926,10 @@ body:has(#case-view[open]:not([inert])) .replay-button {
 
 [data-kind="game"] #case-object {
     aspect-ratio: 13.5 / 19;
+}
+
+[data-kind="magazine"] #case-object {
+    aspect-ratio: 3 / 4;
 }
 
 #case-object:active {
@@ -2071,7 +2076,8 @@ body:has(#case-view[open]:not([inert])) .replay-button {
         --case-width: min(80vw, 57dvh);
     }
 
-    #case-view[data-kind="game"] {
+    #case-view[data-kind="game"],
+    #case-view[data-kind="magazine"] {
         --case-width: min(68vw, 36dvh);
     }
 
@@ -2141,7 +2147,8 @@ body:has(#case-view[open]:not([inert])) .replay-button {
         --case-width: min(65vw, 45dvh);
     }
 
-    #case-view[data-kind="game"] {
+    #case-view[data-kind="game"],
+    #case-view[data-kind="magazine"] {
         --case-width: 28dvh;
     }
 
