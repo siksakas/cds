@@ -2604,8 +2604,11 @@ let hovered = null; // the case the pointer is over
 let hoveredThing = null; // the thing the pointer is over
 
 renderer.setAnimationLoop(function () {
-    if (drawCase(renderer, scene.environment)) return;
+    if (drawCase(renderer, scene.environment, drawShelf)) return;
+    drawShelf();
+});
 
+function drawShelf() {
     const now = performance.now();
     if (replay.active) replay.tick(now);
     else animateContents(now);
@@ -2618,7 +2621,7 @@ renderer.setAnimationLoop(function () {
     controls.update();
     renderer.render(scene, camera);
     frameHovered();
-});
+}
 
 function animateContents(now) {
     for (const c of cases) {

@@ -2,7 +2,7 @@
 // an empty rectangle, which the camera matches even when the controls wrap below.
 import * as THREE from "three";
 
-const CLOSE_MS = 360;
+const CLOSE_MS = 240;
 const dialog = document.getElementById("case-view");
 const stage = document.getElementById("case-object");
 const buttons = dialog.querySelectorAll("[data-view]");
@@ -20,7 +20,8 @@ const labels = {
 };
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xffffff);
+const backdrop = new THREE.Color(0xffffff);
+scene.background = backdrop;
 const camera = new THREE.PerspectiveCamera(27, 1, 0.1, 300);
 const pivot = new THREE.Group();
 scene.add(pivot);
@@ -37,7 +38,12 @@ light.shadow.bias = -0.0004;
 const wall = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.ShadowMaterial({ color: 0x332d23, opacity: 0.16 }));
 wall.receiveShadow = true;
 wall.position.z = -10;
-scene.add(light, wall);
+// While the case slides away, this white sheet fades out over the shelf.
+const veil = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, toneMapped: false }));
+veil.position.z = -10.5; // behind the wall, so the case's shadow stays on top
+veil.visible = false;
+scene.add(light, wall, veil);
 
 const rib = new THREE.MeshStandardMaterial({ color: 0x161616, roughness: 0.58 });
 const lid = new THREE.MeshPhysicalMaterial({
@@ -191,18 +197,23 @@ export function showCase(record, model, parts, size, reduceMotion) {
 }
 
 // The shelf loop calls this before updating its own camera or drawing anything.
-export function drawCase(renderer, environment) {
+// While the case slides away, drawShelf draws the shelf underneath it.
+export function drawCase(renderer, environment, drawShelf) {
     if (!dialog.open) return false;
     const c = current;
+    let closing = false;
     if (c.closeStart !== null) {
         const t = (performance.now() - c.closeStart) / CLOSE_MS;
         if (t >= 1) {
             dialog.close();
             return false; // draw the shelf in this same frame
         }
-        // Slide the case and its shadow down one screen, whatever the current pose.
+        // Slide the case and its shadow down one screen, whatever the current pose,
+        // and fade the white backdrop to show the shelf already in place behind it.
         camera.view.offsetY = c.offsetY - camera.view.height * t * t;
         camera.updateProjectionMatrix();
+        veil.material.opacity = 1 - t * t * (3 - 2 * t);
+        closing = true;
     }
     scene.environment = environment;
     const speed = c.reduceMotion || drag ? 1 : 0.16;
@@ -210,13 +221,24 @@ export function drawCase(renderer, environment) {
     pivot.rotation.x += (c.pitch - pivot.rotation.x) * speed;
     const scale = c.view === "art" ? 1.12 : 1;
     pivot.scale.setScalar(pivot.scale.x + (scale - pivot.scale.x) * speed);
+    if (closing) drawShelf();
     // Use soft shadows on the white backdrop without changing the shelf lighting.
     const shelfShadows = renderer.shadowMap.type;
+    const autoClear = renderer.autoClear;
     renderer.shadowMap.type = THREE.VSMShadowMap;
+    if (closing) {
+        renderer.autoClear = false;
+        renderer.clearDepth();
+        scene.background = null;
+        veil.visible = true;
+    }
     try {
         renderer.render(scene, camera);
     } finally {
         renderer.shadowMap.type = shelfShadows;
+        renderer.autoClear = autoClear;
+        scene.background = backdrop;
+        veil.visible = false;
     }
     return true;
 }

@@ -1856,10 +1856,10 @@ body:has(.add-card[open]) .icon-menu {
 
 /* The closeup uses the existing WebGL canvas, with the controls in a modal
    above it. Keep the shelf menu out of the scene until the case is put away. */
-body:has(#case-view[open]) .home-info,
-body:has(#case-view[open]) .room > :not(.shelf3d),
-body:has(#case-view[open]) .player,
-body:has(#case-view[open]) .replay-button {
+body:has(#case-view[open]:not([inert])) .home-info,
+body:has(#case-view[open]:not([inert])) .room > :not(.shelf3d),
+body:has(#case-view[open]:not([inert])) .player,
+body:has(#case-view[open]:not([inert])) .replay-button {
     visibility: hidden;
 }
 
@@ -2158,6 +2158,14 @@ body:has(#case-view[open]) .replay-button {
     .add-card[open],
     #case-view[open]:not([inert]) {
         animation: fade-in 0.18s ease-out;
+    }
+
+    /* The shelf's own controls fade back in while the case slides away. */
+    body:has(#case-view[open][inert]) .home-info,
+    body:has(#case-view[open][inert]) .room > :not(.shelf3d),
+    body:has(#case-view[open][inert]) .player,
+    body:has(#case-view[open][inert]) .replay-button {
+        animation: fade-in 0.24s ease-in;
     }
 
     /* Clear the controls before the case slides past the caption. */
