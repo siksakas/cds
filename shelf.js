@@ -789,8 +789,9 @@ function addThing(kind) {
     if (kind.one) {
         for (const thing of layout.things) {
             if (thing.kind === kind.kind) {
-                thing.shelf = targetShelf;
                 delete thing.x; // goes after the CDs on its new shelf
+                // On the chosen shelf, or the next one with room if that's full (shelf3d.js)
+                thing.shelf = window.shelfWithRoomFrom ? shelfWithRoomFrom(thing, targetShelf) : targetShelf;
                 moved = true;
             }
         }
@@ -801,6 +802,10 @@ function addThing(kind) {
         else if (kind.kind === "magazine" || kind.kind === "pile") thing.cover = 0; // the first cover
         else if (kind.kind === "label") thing.label = "";
         layout.things.push(thing);
+        // On the chosen shelf, or the next one with room if that's full (shelf3d.js)
+        if (window.shelfWithRoomFrom) shelfWithRoomFrom(thing, targetShelf);
+        // The new one comes onto the shelf: falls on, or slides in from the front (shelf3d.js)
+        if (window.bringThingIn) bringThingIn(thing);
         // A divider with CDs picked goes just before the first of them (shelf3d.js makes room)
         if (kind.kind === "label" && picked.length && window.slotDividerBeforePicked) {
             slotDividerBeforePicked(thing);
