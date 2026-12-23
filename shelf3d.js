@@ -100,7 +100,7 @@ const camera = new THREE.PerspectiveCamera(28, 1, 0.05, 2000);
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true; // keeps gliding a little after you let go
 controls.zoomToCursor = true;
-controls.zoomSpeed = 6;
+controls.zoomSpeed = 8.5; // how far each turn of the wheel goes
 controls.screenSpacePanning = true;
 
 // ---------- Light ----------
@@ -846,6 +846,91 @@ for (const { file, size: realSize, turn } of modelFiles) {
         models[file] = model;
         drawShelf3d(shelfItems(), []);
     });
+}
+
+// ---------- The alarm clock's screen ----------
+// The model's screen is part of its picture and always says 10:58, so a live one goes just in
+// front of it, inside its frame: digits drawn like an LCD's, in the clock's city (clock.js).
+
+const LCD = { left: -3.74, right: 1.21, bottom: 2.26, top: 4.25, z: 0.49 }; // on the model, in cm
+const LCD_INK = "#14201d";
+const LCD_SCALE = 160; // px per cm
+const lcdShape = new THREE.PlaneGeometry(LCD.right - LCD.left, LCD.top - LCD.bottom);
+const lcds = new Map(); // one screen per time zone, so redrawing the shelf reuses them
+let lcdMinute = 0; // the minute they're showing
+
+// Which of a digit's 7 bars are lit: top, top right, bottom right, bottom, bottom left, top left, middle
+const LCD_DIGITS = ["1111110", "0110000", "1101101", "1111001", "0110011", "1011011", "1011111", "1110000", "1111111", "1111011"];
+
+function drawLcdDigit(ctx, digit, x, y, w, h) {
+    const t = w * 0.25, g = t * 0.1; // how thick a bar is, and the gap between bars
+    const mid = h / 2;
+    const across = function (cy) { // a bar lying down, pointed at both ends
+        return [[g + t / 2, cy], [g + t, cy - t / 2], [w - g - t, cy - t / 2], [w - g - t / 2, cy], [w - g - t, cy + t / 2], [g + t, cy + t / 2]];
+    };
+    const down = function (cx, from, to) { // one standing up
+        return [[cx, from + g], [cx + t / 2, from + g + t / 2], [cx + t / 2, to - g - t / 2], [cx, to - g], [cx - t / 2, to - g - t / 2], [cx - t / 2, from + g + t / 2]];
+    };
+    const l = t / 2, r = w - t / 2, top = t / 2, bottom = h - t / 2;
+    const bars = [across(top), down(r, top, mid), down(r, mid, bottom), across(bottom), down(l, mid, bottom), down(l, top, mid), across(mid)];
+    bars.forEach(function (bar, n) {
+        // Bars that are off still show, very faintly, like on a real one
+        ctx.globalAlpha = digit !== null && LCD_DIGITS[digit][n] === "1" ? 1 : 0.05;
+        ctx.beginPath();
+        for (const [px, py] of bar) ctx.lineTo(x + px, y + py);
+        ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+}
+
+function drawLcd(lcd) {
+    const ctx = lcd.ctx, w = ctx.canvas.width, h = ctx.canvas.height;
+    const time = timeIn(lcd.zone); // clock.js
+    ctx.fillStyle = "#a5c6bb";
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = LCD_INK;
+    const y = h * 0.11, dw = w * 0.155, dh = h * 0.78;
+    const hour = Number(time.hour);
+    drawLcdDigit(ctx, hour > 9 ? 1 : null, w * 0.045, y, dw, dh);
+    drawLcdDigit(ctx, hour % 10, w * 0.235, y, dw, dh);
+    drawLcdDigit(ctx, Number(time.minute[0]), w * 0.48, y, dw, dh);
+    drawLcdDigit(ctx, Number(time.minute[1]), w * 0.67, y, dw, dh);
+    for (const dot of [0.33, 0.67]) {
+        ctx.beginPath();
+        ctx.arc(w * 0.435, h * dot, h * 0.045, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    ctx.font = "bold " + h * 0.15 + "px " + FONT;
+    ctx.textBaseline = "top";
+    ctx.fillText(time.dayPeriod, w * 0.845, y);
+    lcd.picture.needsUpdate = true;
+}
+
+function makeLcd(zone) {
+    let lcd = lcds.get(zone);
+    if (!lcd) {
+        const c = document.createElement("canvas");
+        c.width = Math.round((LCD.right - LCD.left) * LCD_SCALE);
+        c.height = Math.round((LCD.top - LCD.bottom) * LCD_SCALE);
+        const picture = new THREE.CanvasTexture(c);
+        picture.colorSpace = THREE.SRGBColorSpace;
+        picture.anisotropy = 8; // stays sharp seen from the side
+        lcd = { zone: zone, ctx: c.getContext("2d"), picture: picture, material: new THREE.MeshStandardMaterial({ map: picture, roughness: 0.5 }) };
+        lcds.set(zone, lcd);
+        drawLcd(lcd);
+    }
+    const screen = new THREE.Mesh(lcdShape, lcd.material);
+    screen.position.set((LCD.left + LCD.right) / 2, (LCD.bottom + LCD.top) / 2, LCD.z);
+    screen.receiveShadow = true;
+    return screen;
+}
+
+// Called every frame: when the minute changes, so do the screens
+function tickLcds() {
+    const minute = Math.floor(Date.now() / 60000);
+    if (minute === lcdMinute) return;
+    lcdMinute = minute;
+    for (const lcd of lcds.values()) drawLcd(lcd);
 }
 
 // Magazines: a thin block of white pages with a cover picture on one side
@@ -2316,6 +2401,7 @@ function drawShelf3d(items, justBought) {
             const model = models[modelFile(thing)];
             if (!model) return; // not loaded yet
             holder.add(model.clone()); // a copy, so there can be more than one of it
+            if (thing.kind === "clock") holder.add(makeLcd(clockZone(thing)));
             holder.rotation.y = -0.25; // turned a little, as if put down by hand
         }
         // Measure how far it really reaches left and right (with its turn, and things like an
@@ -2416,8 +2502,9 @@ onPartsLoaded(function () {
 // slows to a stop, and if the goal moves on the way (the width slider), it follows without
 // a jerk. Grabbing the view yourself stops a glide where it is.
 const CAMERA_GLIDE = 0.22; // seconds, roughly how long a glide takes to get most of the way
+const ZOOM_GLIDE = 0.14; // the same for the scroll wheel: quicker, but still with some weight
 let aimedOnce = false;
-let cameraGoal = null; // { position, target, maxDistance }, or null when it's still
+let cameraGoal = null; // { position, target, maxDistance, glide }, or null when it's still
 let cameraSpeed = { x: 0, y: 0, z: 0, radius: 0, phi: 0, theta: 0 };
 let wheelFrom = null; // where the camera was before this frame's scroll-wheel zoom
 let lastCameraTime = performance.now();
@@ -2443,7 +2530,7 @@ controls.addEventListener("start", function () {
 
 // One step of a spring that's just stiff enough not to overshoot (it eases in and out)
 function springTo(from, to, key, dt) {
-    const omega = 2 / CAMERA_GLIDE;
+    const omega = 2 / cameraGoal.glide;
     const x = omega * dt;
     const ease = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
     const change = from - to;
@@ -2462,6 +2549,7 @@ function moveCamera() {
         cameraGoal = {
             position: camera.position.clone(), target: controls.target.clone(),
             maxDistance: cameraGoal ? cameraGoal.maxDistance : controls.maxDistance,
+            glide: ZOOM_GLIDE,
         };
         camera.position.copy(wheelFrom.position);
         controls.target.copy(wheelFrom.target);
@@ -2528,7 +2616,7 @@ function aimCamera() {
         controls.maxDistance = distance * 3;
         controls.update();
     } else {
-        cameraGoal = { position: position, target: center, maxDistance: distance * 3 };
+        cameraGoal = { position: position, target: center, maxDistance: distance * 3, glide: CAMERA_GLIDE };
         // Let it be as far out as it is now until it gets there, or the limit would snap it in
         controls.maxDistance = Math.max(controls.maxDistance, distance * 3);
     }
@@ -2617,6 +2705,7 @@ function drawShelf() {
     updateDiscman(discman?.group, cover, seconds, renderer, scene.environment, now);
     if (viewSlide) viewSlide(now);
 
+    tickLcds();
     moveCamera();
     controls.update();
     renderer.render(scene, camera);
@@ -2852,15 +2941,16 @@ tip.className = "shelf-tip";
 tip.setAttribute("aria-hidden", "true"); // the hidden list of buttons already says all this
 roomEl.appendChild(tip);
 
+// `hint` is a smaller line under the title, or a list of them
 function showTip(event, title, hint) {
     const rect = roomEl.getBoundingClientRect();
     tip.innerHTML = "";
     const name = document.createElement("strong");
     name.textContent = title;
     tip.appendChild(name);
-    if (hint) {
+    for (const line of [].concat(hint || [])) {
         const small = document.createElement("small");
-        small.textContent = hint;
+        small.textContent = line;
         tip.appendChild(small);
     }
     tip.style.left = event.clientX - rect.left + "px";
@@ -2898,7 +2988,14 @@ function describe(event, what) {
     if (!editing && discman && what?.thing === discman) {
         return showTip(event, "Discman", choosingCD ? "Click to cancel" : "Click to choose a CD");
     }
-    if (what && what.thing && !editing) return showTip(event, thingName(what.thing.thing));
+    if (what && what.thing && !editing) {
+        const thing = what.thing.thing;
+        if (thing.kind === "clock" && clockCity(thing)) {
+            // On someone else's shelf: their time zone, and how far it is from yours (clock.js)
+            return showTip(event, clockCity(thing) + " · " + timeText(thing.zone), visiting ? [zoneName(thing.zone), zoneDifference(thing.zone)] : null);
+        }
+        return showTip(event, thingName(thing));
+    }
     if (what && what.thing && editing) {
         const n = picked.length + pickedThings.length;
         const picked1 = pickedThings.includes(what.thing.index);

@@ -25,7 +25,7 @@
          map at the bottom) each time you deploy, to today's date, say:
            sed -i '' "s/?v=[0-9][0-9]*/?v=$(date +%Y%m%d%H%M)/g" index.html
          (On Firebase Hosting, firebase.json already makes browsers check every time.) -->
-    <link rel="stylesheet" href="style.css?v=20261233" />
+    <link rel="stylesheet" href="style.css?v=202612221934" />
     <!-- Marker handwriting, for Polaroid captions (shelf3d.js) -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -188,6 +188,13 @@
             <!-- Shows while a divider is picked: its label, printed up the board as you type -->
             <div class="edit-sub" id="label-picker" hidden>
               <input type="text" class="shelf-name-input" id="label-text" maxlength="32" placeholder="Divider label: Indie rock, A–F…" aria-label="Divider label" autocomplete="off" />
+            </div>
+            <!-- Shows while the alarm clock is picked: the city whose time it tells (shelf.js, clock.js) -->
+            <div class="edit-sub" id="city-picker" hidden>
+              <p class="edit-label"><label for="city-input">Clock set to</label></p>
+              <input type="text" class="shelf-name-input user-name-input" id="city-input" placeholder="Find a city" autocomplete="off" />
+              <div class="cover-list" id="city-results" role="listbox" aria-label="Cities found" hidden></div>
+              <p class="cover-status" id="city-status" aria-live="polite"></p>
             </div>
           </section>
 
@@ -377,30 +384,31 @@
       </div>
     </dialog>
 
-    <script src="api.js?v=20261228"></script>
-    <script src="music.js?v=20261228"></script>
-    <script src="book.js?v=20261228"></script>
-    <script src="games.js?v=20261228"></script>
-    <script src="shelf.js?v=20261233"></script>
-    <script src="shelves.js?v=20261228"></script>
-    <script src="player.js?v=20261230"></script>
-    <script src="add.js?v=20261228"></script>
+    <script src="api.js?v=202612221934"></script>
+    <script src="music.js?v=202612221934"></script>
+    <script src="book.js?v=202612221934"></script>
+    <script src="games.js?v=202612221934"></script>
+    <script src="clock.js?v=202612221934"></script>
+    <script src="shelf.js?v=202612221934"></script>
+    <script src="shelves.js?v=202612221934"></script>
+    <script src="player.js?v=202612221934"></script>
+    <script src="add.js?v=202612221934"></script>
     <script type="importmap">
       {
         "imports": {
           "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
           "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
-          "./case-view.js": "./case-view.js?v=20261233",
-          "./discman.js": "./discman.js?v=20261230",
-          "./frames.js": "./frames.js?v=20261228",
-          "./replay.js": "./replay.js?v=20261228",
-          "./firebase-app.js": "./firebase-app.js?v=20261228",
-          "./firebase-config.js": "./firebase-config.js?v=20261228"
+          "./case-view.js": "./case-view.js?v=202612221934",
+          "./discman.js": "./discman.js?v=202612221934",
+          "./frames.js": "./frames.js?v=202612221934",
+          "./replay.js": "./replay.js?v=202612221934",
+          "./firebase-app.js": "./firebase-app.js?v=202612221934",
+          "./firebase-config.js": "./firebase-config.js?v=202612221934"
         }
       }
     </script>
-    <script type="module" src="shelf3d.js?v=20261233"></script>
-    <script type="module" src="share.js?v=20261228"></script>
-    <script type="module" src="account.js?v=20261228"></script>
+    <script type="module" src="shelf3d.js?v=202612221934"></script>
+    <script type="module" src="share.js?v=202612221934"></script>
+    <script type="module" src="account.js?v=202612221934"></script>
   </body>
 </html>
