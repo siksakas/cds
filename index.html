@@ -275,6 +275,13 @@
             <div class="edit-sub" id="label-picker" hidden>
               <input type="text" class="shelf-name-input" id="label-text" maxlength="32" placeholder="Divider label: Indie rock, A–F…" aria-label="Divider label" autocomplete="off" />
             </div>
+            <!-- Shows while the alarm clock is picked: the city whose time it tells (shelf.js, clock.js) -->
+            <div class="edit-sub" id="city-picker" hidden>
+              <p class="edit-label"><label for="city-input">Clock set to</label></p>
+              <input type="text" class="shelf-name-input user-name-input" id="city-input" placeholder="Find a city" autocomplete="off" />
+              <div class="cover-list" id="city-results" role="listbox" aria-label="Cities found" hidden></div>
+              <p class="cover-status" id="city-status" aria-live="polite"></p>
+            </div>
           </section>
 
           <section class="edit-section" aria-labelledby="shelf-heading">
@@ -376,7 +383,8 @@
     <script src="music.js?v=20261215"></script>
     <script src="book.js?v=20261215"></script>
     <script src="games.js?v=20261224"></script>
-    <script src="shelf.js?v=20261224"></script>
+    <script src="clock.js?v=20261225"></script>
+    <script src="shelf.js?v=20261225"></script>
     <script src="shelves.js?v=20261215"></script>
     <script src="player.js?v=20261215"></script>
     <script type="importmap">
@@ -390,7 +398,7 @@
         }
       }
     </script>
-    <script type="module" src="shelf3d.js?v=20261224"></script>
+    <script type="module" src="shelf3d.js?v=20261225"></script>
     <script type="module" src="share.js?v=20261215"></script>
     <script type="module" src="account.js?v=20261215"></script>
   </body>

@@ -89,7 +89,8 @@ const THINGS = [
     },
     // Folded portable headphones, lying on their side with an ear cup facing you
     { kind: "headphones", label: "headphones", model: "models/headphones.glb", size: 17 },
-    // A small black travel alarm clock, standing with its screen facing you
+    // A small black travel alarm clock, standing with its screen facing you. It tells the time
+    // in the city you set it to (thing.city and thing.zone, see clock.js).
     { kind: "clock", label: "alarm clock", model: "models/alarm_clock.glb", size: 11 },
     // Die-cast toy cars, side on, nose to the left. Pick one to switch between them.
     {
@@ -335,6 +336,12 @@ function tidyLayout() {
         if (thing.cover !== undefined && !MAGAZINES[thing.cover]) thing.cover = 0; // a cover that's gone
         return kindOf(thing) && thing.shelf < layout.shelves.length;
     });
+    // A clock that isn't set to a city yet starts on your own time (someone else's stays as it is)
+    for (const thing of layout.things) {
+        if (visiting || thing.kind !== "clock" || isZone(thing.zone)) continue;
+        thing.zone = localZone();
+        thing.city = zoneCity(thing.zone);
+    }
 
     // The frame: a kind and a wood we know, and a sensible number of dividers
     if (!layout.frame || typeof layout.frame !== "object") layout.frame = { type: "wall", wood: "white" };
@@ -419,6 +426,9 @@ function renderShelf(justBought) {
         button.classList.add("shelf-thing");
         button.dataset.thing = t;
         button.textContent = thingName(thing);
+        if (visiting && thing.kind === "clock" && clockCity(thing)) {
+            button.textContent += ", " + zoneName(thing.zone) + ", " + zoneDifference(thing.zone);
+        }
         button.setAttribute("aria-pressed", "false");
         button.addEventListener("click", function () {
             if (editing) toggleThingPick(t);
@@ -736,6 +746,7 @@ function thingName(thing) {
     if (kindOf(thing).models) return kindOf(thing).models[thing.variant || 0].title;
     if (thing.kind === "polaroid") return thing.caption ? "Polaroid: " + thing.caption : "A Polaroid";
     if (thing.kind === "label") return thing.label ? "Divider: " + thing.label : "A blank divider";
+    if (thing.kind === "clock" && clockCity(thing)) return "Alarm clock: " + clockCity(thing);
     return "The " + kindOf(thing).label;
 }
 
@@ -1049,6 +1060,70 @@ labelInput.addEventListener("input", function () {
     showPicked();
 });
 
+// ---------- Clocks: which city's time they show ----------
+
+const cityPickerEl = document.getElementById("city-picker");
+const cityInput = document.getElementById("city-input");
+const cityResultsEl = document.getElementById("city-results");
+const cityStatusEl = document.getElementById("city-status");
+
+function pickedClocks() {
+    return pickedThings.map(function (t) {
+        return layout.things[t];
+    }).filter(function (thing) {
+        return thing && thing.kind === "clock";
+    });
+}
+
+// Set the picked clocks to a city (from clock.js's cities())
+function chooseCity(city) {
+    for (const thing of pickedClocks()) {
+        thing.city = city.name;
+        thing.zone = city.zone;
+    }
+    clearCitySearch();
+    cityInput.value = city.name;
+    saveLayout();
+    renderShelf([]);
+    showPicked();
+}
+
+function clearCitySearch() {
+    cityResultsEl.innerHTML = "";
+    cityResultsEl.hidden = true;
+    cityStatusEl.textContent = "";
+}
+
+// Matching cities show as you type, with the time there. Enter takes the first one.
+cityInput.addEventListener("input", function () {
+    clearCitySearch();
+    const found = findCities(cityInput.value);
+    if (!found.length) {
+        if (cityInput.value.trim()) cityStatusEl.textContent = "No city found. Try a bigger one nearby.";
+        return;
+    }
+    cityResultsEl.hidden = false;
+    for (const city of found) {
+        cityResultsEl.appendChild(coverOption(city.name + " · " + timeText(city.zone), null, false, function () {
+            chooseCity(city);
+            cityInput.focus();
+        }));
+    }
+});
+cityInput.addEventListener("focus", function () {
+    cityInput.select();
+});
+cityInput.addEventListener("keydown", function (event) {
+    if (event.key === "Enter") {
+        const first = cityResultsEl.hidden ? null : findCities(cityInput.value)[0];
+        if (first) chooseCity(first);
+    } else if (event.key === "Escape") {
+        clearCitySearch();
+        const clock = pickedClocks()[0];
+        if (clock) cityInput.value = clockCity(clock);
+    }
+});
+
 // Mark the picked buttons, and count them on the Remove button.
 // (The 3D shelf slides picked cases forward by itself, from `picked`.)
 function showPicked() {
@@ -1097,6 +1172,15 @@ function showPicked() {
     const label = pickedLabels()[0];
     labelPickerEl.hidden = !label;
     if (label && document.activeElement !== labelInput) labelInput.value = label.label || "";
+
+    // A clock picked: choose its city
+    const clock = pickedClocks()[0];
+    cityPickerEl.hidden = !clock;
+    if (!clock) clearCitySearch();
+    else if (cityResultsEl.hidden && document.activeElement !== cityInput) {
+        cityInput.value = clockCity(clock);
+        cityStatusEl.textContent = "";
+    }
     for (const button of pileButtons) button.disabled = picked.length === 0;
     mergeRacksButton.hidden = !(window.racksPicked && racksPicked() >= 2);
 }
