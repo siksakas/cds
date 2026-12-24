@@ -39,6 +39,7 @@ const loadingBar = loadingEl && loadingEl.querySelector(".shelf-loading-bar span
 function doneLoading() {
     if (!loadingEl || loadingEl.classList.contains("done")) return;
     loadingEl.classList.add("done");
+    startIntro();
     setTimeout(function () { loadingEl.remove(); }, 400);
 }
 THREE.DefaultLoadingManager.onProgress = function (url, loaded, total) {
@@ -2509,6 +2510,16 @@ let cameraSpeed = { x: 0, y: 0, z: 0, radius: 0, phi: 0, theta: 0 };
 let wheelFrom = null; // where the camera was before this frame's scroll-wheel zoom
 let lastCameraTime = performance.now();
 
+// Opening your shelf starts with the camera up close, then pulls back to take it all in, the
+// way a shared one does when it arrives. It waits up close until the files are in (or
+// INTRO_WAIT is up), so the move isn't lost behind the loading.
+const INTRO_WAIT = 1500; // ms
+let introWaiting = true;
+function startIntro() {
+    introWaiting = false;
+}
+setTimeout(startIntro, INTRO_WAIT);
+
 // OrbitControls zooms the whole step as soon as the wheel turns. Just before it does,
 // remember where the camera is, and put it where it's going (so quick turns add up)...
 canvas.addEventListener("wheel", function () {
@@ -2555,7 +2566,7 @@ function moveCamera() {
         controls.target.copy(wheelFrom.target);
         wheelFrom = null;
     }
-    if (!cameraGoal) return;
+    if (!cameraGoal || (introWaiting && !visiting)) return;
 
     // Swing round the target rather than cutting straight across, so turning from a
     // side view back to the front keeps its distance from the shelf on the way
@@ -2604,18 +2615,28 @@ function aimCamera() {
     const spaceAspect = Math.max(width - textSpace(), width * 0.4) / (canvas.clientHeight || 1);
     const sideAngle = 2 * Math.atan(Math.tan(upDownAngle / 2) * spaceAspect);
     const narrowest = Math.min(upDownAngle, sideAngle);
-    const distance = radius / Math.sin(narrowest / 2);
+    const fit = function (size) { return size / Math.sin(narrowest / 2); };
+    const distance = fit(radius);
 
     // The first view is where the camera starts; after that it glides to each new one
     const position = center.clone().addScaledVector(VIEW, distance);
     controls.minDistance = 2;
-    if (!aimedOnce || reduceMotion) {
-        aimedOnce = true;
+    const first = !aimedOnce;
+    aimedOnce = true;
+    if (first || reduceMotion) {
         camera.position.copy(position);
         controls.target.copy(center);
         controls.maxDistance = distance * 3;
         controls.update();
-    } else {
+    }
+    if (first && !reduceMotion && !visiting) {
+        // Your own shelf: start on the top shelf, as near as an empty one would be seen from
+        const near = Math.min(fit(Math.hypot(BASE_LENGTH, CASE_H + LIFT + SHELF_H, SHELF_D) / 2), distance * 0.6);
+        controls.target.set(0, (CASE_H + LIFT - SHELF_H) / 2, 0);
+        camera.position.copy(controls.target).addScaledVector(VIEW, near);
+        controls.update();
+    }
+    if (!reduceMotion && !(first && visiting)) {
         cameraGoal = { position: position, target: center, maxDistance: distance * 3, glide: CAMERA_GLIDE };
         // Let it be as far out as it is now until it gets there, or the limit would snap it in
         controls.maxDistance = Math.max(controls.maxDistance, distance * 3);
